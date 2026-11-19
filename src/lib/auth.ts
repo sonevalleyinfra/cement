@@ -15,7 +15,7 @@ import {
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 
 export const auth = betterAuth({
-  appName: "App Factory",
+  appName: "Cement",
   baseURL: env.APP_URL,
   secret: env.BETTER_AUTH_SECRET,
   trustedOrigins: env.TRUSTED_ORIGINS,

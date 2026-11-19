@@ -14,8 +14,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "App Factory",
-  description: "Next.js starter for Coolify",
+  title: "Cement",
+  description: "Cement orders, stock and payments",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

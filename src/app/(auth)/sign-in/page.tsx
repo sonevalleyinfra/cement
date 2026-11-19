@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { getSession } from "@/lib/session";
 import { SignInForm } from "./sign-in-form";
 
@@ -8,9 +8,6 @@ export default async function SignInPage() {
   if (await getSession()) redirect("/dashboard");
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Sign in</CardTitle>
-      </CardHeader>
       <CardContent>
         <SignInForm />
       </CardContent>

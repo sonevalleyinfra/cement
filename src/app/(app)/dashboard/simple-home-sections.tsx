@@ -98,14 +98,14 @@ export async function SimpleSalesHome({ userId }: { userId: string }) {
   );
 }
 
-/** One shop that owes money. The row opens the payment form for it; the phone dials the shop. */
+/** One shop that owes money. The row opens the shop account; the phone dials the shop. */
 function CollectRow({ row }: { row: { retailerId: string; name: string; phone: string; duePaise: number; overduePaise: number; daysPastTerms?: number } }) {
   const late = row.overduePaise > 0;
   return (
     <div className="relative flex min-h-16 items-center gap-2 py-2 pr-2 pl-4">
       <div className="flex min-w-0 flex-1 flex-col">
         <Link
-          href={`/receipts/new?retailer=${row.retailerId}`}
+          href={`/ledger/${row.retailerId}`}
           className="truncate text-base font-semibold outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
         >
           {row.name}
