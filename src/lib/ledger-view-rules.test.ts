@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceLine, ledgerEntryLabel, ledgerRowsForViewer, type LedgerSourceRow } from "./ledger-view-rules";
+import { balanceLine, ledgerEntryLabel, ledgerRowsForViewer, passbookTitle, type LedgerSourceRow } from "./ledger-view-rules";
 
 describe("ledgerEntryLabel", () => {
   it("calls a credit (negative) receipt row a payment", () => {
@@ -125,5 +125,35 @@ describe("ledgerRowsForViewer", () => {
   it("marks a payment received before it was typed in (shown with its date only)", () => {
     const v = ledgerRowsForViewer("retailer", rows);
     expect(v.filter((r) => r.backdated).map((r) => r.id)).toEqual(["p2"]);
+  });
+});
+
+describe("passbookTitle", () => {
+  const row = (kind: string, amountPaise: number, bags: number | null = null, receiptMode: string | null = null) => ({ kind, amountPaise, bags, receiptMode });
+
+  it("a dispatch reads Sent for staff and Received for the shop", () => {
+    expect(passbookTitle(row("order_debit", 350_000, 10), true)).toBe("Sent 10 bags");
+    expect(passbookTitle(row("order_debit", 350_000, 10), false)).toBe("Received 10 bags");
+    expect(passbookTitle(row("order_debit", 35_000, 1), true)).toBe("Sent 1 bag");
+    expect(passbookTitle(row("order_debit", 350_000), true)).toBe("Goods sent");
+    expect(passbookTitle(row("order_debit", 350_000), false)).toBe("Goods received");
+  });
+
+  it("a payment says how it was paid", () => {
+    expect(passbookTitle(row("receipt_credit", -100_000, null, "cash"), true)).toBe("Paid, cash");
+    expect(passbookTitle(row("receipt_credit", -100_000, null, "online"), false)).toBe("Paid, online");
+    expect(passbookTitle(row("receipt_credit", -100_000), true)).toBe("Paid");
+  });
+
+  it("a payment put back is never called Paid", () => {
+    expect(passbookTitle(row("receipt_credit", 100_000, null, "cash"), true)).toBe("Payment reversed");
+    expect(passbookTitle(row("receipt_reversal", 100_000), true)).toBe("Payment reversed");
+  });
+
+  it("returns, starting balance and adjustments", () => {
+    expect(passbookTitle(row("dispatch_reversal", -70_000, -2), true)).toBe("2 bags returned");
+    expect(passbookTitle(row("dispatch_reversal", -70_000), true)).toBe("Bags returned");
+    expect(passbookTitle(row("opening", 5_000), true)).toBe("Starting balance");
+    expect(passbookTitle(row("adjustment", -5_000), true)).toBe("Adjustment");
   });
 });
