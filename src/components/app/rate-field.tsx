@@ -30,6 +30,7 @@ export function RateField({
   totalLabel = "Total",
   allowPaise = false,
   autoFocus,
+  placeholder,
   children,
 }: {
   value: string;
@@ -42,6 +43,8 @@ export function RateField({
   /** Supplier cost per bag: no rate cap, the total is the purchase amount. */
   allowPaise?: boolean;
   autoFocus?: boolean;
+  /** Grey text in the empty field, e.g. "Leave empty if not decided". */
+  placeholder?: string;
   /** Hint lines under the total (last rate, warnings). */
   children?: ReactNode;
 }) {
@@ -64,6 +67,7 @@ export function RateField({
         onChange={(e) => onChange(cleanRateInput(e.target.value))}
         autoComplete="off"
         autoFocus={autoFocus}
+        placeholder={placeholder}
         aria-invalid={value !== "" && !check.ok}
       />
       {value !== "" && !check.ok && <p className="text-sm text-destructive">{check.error}</p>}
