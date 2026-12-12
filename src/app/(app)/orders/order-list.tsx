@@ -1,13 +1,26 @@
 import { eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { Check } from "lucide-react";
 import Link from "next/link";
+import { GroupCaption } from "@/components/app/group-caption";
 import { StatusChip } from "@/components/app/status-chip";
+import { buttonVariants } from "@/components/ui/button";
 import { db } from "@/db";
 import { dispatches, orders, products, retailers } from "@/db/schema";
 import { formatDate } from "@/lib/datetime";
 import { formatINR } from "@/lib/money";
 import { cancelledNote, orderCardActions } from "@/lib/order-access";
-import { escapeLike, isOrderIdTerm, orderSearchTerms } from "@/lib/order-filter-rules";
-import { isOrderStatus, orderValuePaise } from "@/lib/order-rules";
+import {
+  escapeLike,
+  isOrderIdTerm,
+  orderDetailHref,
+  orderRowTag,
+  orderSearchTerms,
+  type OrdersListState,
+  splitByToday,
+} from "@/lib/order-filter-rules";
+import { orderValuePaise } from "@/lib/order-rules";
+import { isStaff } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import { bagsText } from "@/lib/words";
 
 const orderCardColumns = {
@@ -59,7 +72,7 @@ export async function getOrderLoads(orderIds: string[]): Promise<OrderLoad[]> {
     .where(inArray(dispatches.orderId, orderIds));
 }
 
-/** Order cards' rows: orders joined to their shop and product. Add the where, order and limit. */
+/** Order rows' data: orders joined to their shop and product. Add the where, order and limit. */
 export function selectOrderCards() {
   return db
     .select(orderCardColumns)
@@ -68,99 +81,108 @@ export function selectOrderCards() {
     .innerJoin(products, eq(orders.productId, products.id));
 }
 
-/** One order in a list styled matching the modern prototype cards. */
-export function OrderCard({
+type Viewer = { id: string; role?: string | null | undefined };
+
+/** The green line at the top right after an order is placed. */
+export function PlacedNote() {
+  return (
+    <p role="status" className="mb-4 flex min-h-12 items-center gap-2 rounded-2xl bg-emerald-100 px-4 text-sm font-semibold text-emerald-800">
+      <Check aria-hidden className="size-5" />
+      Order placed
+    </p>
+  );
+}
+
+/**
+ * The orders as one list, newest first, under "Today" and "Earlier": one short row per order with a
+ * coloured tag. A row opens the order; every action (rate, approve, send) is on the order's own screen.
+ */
+export function OrderRows({
+  rows,
+  loads,
+  state,
+  showPrice,
+  viewer,
+  moreHref,
+}: {
+  rows: OrderCardRow[];
+  loads: OrderLoad[];
+  state: Partial<OrdersListState>;
+  showPrice: boolean;
+  viewer: Viewer;
+  /** The address that loads the next page, when there is one. */
+  moreHref?: string | undefined;
+}) {
+  const parts = splitByToday(rows, new Date());
+  return (
+    <div className="flex flex-col gap-4">
+      {parts.map((part) => (
+        <section key={part.label} aria-labelledby={`orders-${part.label}`} className="flex flex-col gap-2">
+          <GroupCaption id={`orders-${part.label}`} label={part.label} />
+          <ul className="flex flex-col divide-y divide-border/60 rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">
+            {part.rows.map((o) => (
+              <li key={o.id}>
+                <OrderRow
+                  order={o}
+                  loads={loads}
+                  href={orderDetailHref(o.id, state)}
+                  showPrice={showPrice}
+                  showDate={part.label === "Earlier"}
+                  viewer={viewer}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {moreHref && (
+        <Link href={moreHref} replace scroll={false} className={cn(buttonVariants({ variant: "outline" }), "h-12 w-full")}>
+          Load more
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function OrderRow({
   order: o,
   loads,
   href,
-  index,
   showPrice,
+  showDate,
   viewer,
 }: {
   order: OrderCardRow;
   loads: OrderLoad[];
   href: string;
-  index: number;
   showPrice: boolean;
-  viewer: { id: string; role?: string | null | undefined };
+  showDate: boolean;
+  viewer: Viewer;
 }) {
   const own = loads.filter((l) => l.orderId === o.id);
   const sentBags = own.reduce((n, l) => n + l.bags, 0);
   const remaining = Math.max(0, o.bags - sentBags);
-  const value = orderValuePaise({ ...o, loads: own });
+  const value = showPrice ? orderValuePaise({ ...o, loads: own }) : null;
   const note = cancelledNote(o.status, o.bags, sentBags);
-  const orderNum = o.id.slice(0, 6).toUpperCase();
-
-  const { canDispatch, canApprove, canFillRate: needsRate, canAlsoApprove } = orderCardActions(
-    { role: viewer.role, userId: viewer.id },
-    o,
-    remaining,
-  );
+  const tag = orderRowTag(o.status, o.ratePaise, orderCardActions({ role: viewer.role, userId: viewer.id }, o, remaining));
+  const what = [bagsText(o.bags), o.product, value !== null ? formatINR(value, { hidePaise: true }) : null].filter(Boolean).join(" · ");
+  // A shop's own login sees only its own orders, so its name on every row says nothing: the order leads.
+  const staff = isStaff(viewer.role);
 
   return (
-    <div className="group block rounded-3xl border border-border/70 bg-card p-4 shadow-xs transition-all duration-150 hover:bg-muted/40 hover:border-primary/30">
-      <Link href={href} className="block">
-        <div className="flex items-start justify-between">
-          <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-              #ORD-{orderNum}
-            </span>
-            <h3 className="mt-0.5 text-base font-black text-foreground group-hover:text-primary transition-colors">
-              {o.retailer}
-            </h3>
-            <span className="text-xs text-muted-foreground">{formatDate(o.createdAt)}</span>
-          </div>
-          {isOrderStatus(o.status) && <StatusChip status={o.status} />}
-        </div>
-
-        <div className="mt-3 flex items-center justify-between rounded-2xl bg-muted/30 p-3 text-xs border border-border/50">
-          <div>
-            <span className="text-sm font-black text-foreground">{bagsText(o.bags)}</span>
-            <span className="block text-[11px] text-muted-foreground font-medium">{o.product}</span>
-          </div>
-          <div className="text-right">
-            {showPrice && value !== null && (
-              <span className="text-sm font-black text-foreground">{formatINR(value, { hidePaise: true })}</span>
-            )}
-            {showPrice && o.ratePaise !== null && (
-              <span className="block text-[11px] text-muted-foreground font-medium">
-                @ {formatINR(o.ratePaise)}/bag
-              </span>
-            )}
-          </div>
-        </div>
-
-        {note && <div className="mt-2 text-xs text-rose-600 dark:text-rose-400 font-semibold">{note}</div>}
-      </Link>
-
-      {showPrice && (canDispatch || canApprove || needsRate) && (
-        <div className="mt-3 flex items-center justify-end gap-2 border-t border-border/40 pt-2.5">
-          {canDispatch && (
-            <Link
-              href={`/dispatch?orderId=${o.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 transition-opacity"
-            >
-              🚚 Dispatch ({bagsText(remaining)} left)
-            </Link>
-          )}
-          {canApprove && (
-            <Link
-              href={href}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
-            >
-              ✓ Approve Order
-            </Link>
-          )}
-          {needsRate && (
-            <Link
-              href={href}
-              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
-            >
-              {canAlsoApprove ? "⚡ Set Rate & Approve" : "⚡ Set Rate"}
-            </Link>
-          )}
-        </div>
-      )}
-    </div>
+    <Link
+      href={href}
+      className="flex min-h-16 items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-150 outline-none first:rounded-t-3xl last:rounded-b-3xl hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/60"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-base font-semibold">{staff ? o.retailer : what}</span>
+        <span className="truncate text-sm text-muted-foreground">{staff ? what : formatDate(o.createdAt)}</span>
+        {note && <span className="text-xs font-medium text-rose-700">{note}</span>}
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        <StatusChip status={tag.tone} label={tag.label} />
+        {showDate && staff && <span className="text-xs text-muted-foreground">{formatDate(o.createdAt)}</span>}
+      </span>
+    </Link>
   );
 }

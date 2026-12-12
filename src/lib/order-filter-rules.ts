@@ -10,10 +10,12 @@
  * - Anyone else (a shop's own login) gets "Open", "Done" and "All". Nothing in a tab shows a price.
  * - "Rate to fill" for a sales person is only their own shops' orders, the same number Home shows.
  *   Admin sees every shop's.
- * - A sales person who is not admin gets Mine / All and status groups instead of these tabs (hasScopeTabs);
+ * - A sales person who is not admin gets their own orders in one list instead of these tabs (hasScopeTabs);
  *   "Rate to fill" stays for them only as the focused list Home opens.
+ * - Every list is newest first, one short row per order with a status tag (owner decision, walk-through).
  */
-import type { OrderStatus } from "./order-rules";
+import { toISTDateKey } from "./datetime";
+import { isOrderStatus, type OrderStatus } from "./order-rules";
 import { isStaff } from "./permissions";
 import { hasAnyRole, hasRole, isAdmin } from "./roles";
 
@@ -136,14 +138,9 @@ export function parsePages(raw: unknown): number {
   return n >= 1 && n <= MAX_ORDER_PAGES ? n : 1;
 }
 
-/** `?done=1`: the Done group is open. */
-export function parseDone(raw: unknown): boolean {
-  return first(raw) === "1";
-}
+/* ---------- Mine / All (a sales person who is not admin) ---------- */
 
-/* ---------- Mine / All and the status groups (a sales person who is not admin) ---------- */
-
-/** Sales people choose between their own orders and shops and everyone's. Every other role keeps the tabs. */
+/** Sales people see their own orders and shops (everyone's with `?scope=all`). Every other role keeps the tabs. */
 export function hasScopeTabs(role: string | null | undefined): boolean {
   return hasRole(role, "sales") && !isAdmin(role);
 }
@@ -164,54 +161,46 @@ export function buildRetailersHref(scope: OrderScope): string {
   return scope === "all" ? "/retailers?scope=all" : "/retailers";
 }
 
-export const OPEN_ORDER_STATUSES = ["placed", "approved", "partly_dispatched"] as const satisfies readonly OrderStatus[];
-export const DONE_ORDER_STATUSES = ["dispatched", "rejected", "cancelled"] as const satisfies readonly OrderStatus[];
-/** Most open orders the grouped list loads at once. */
-export const OPEN_ORDER_LIMIT = 300;
+/* ---------- One row per order ---------- */
 
-export const ORDER_GROUPS = ["rate", "approve", "send", "partly", "done"] as const;
-export type OrderGroup = (typeof ORDER_GROUPS)[number];
+export type OrderRowTag = { label: string; tone: OrderStatus };
 
-/** The group an order sits in. A status the app does not know counts as finished. */
-export function orderGroupOf(status: string, ratePaise: number | null): OrderGroup {
+/**
+ * The coloured tag on an order's row. It names the viewer's own next job when there is one
+ * ("Add rate", "To approve", "To send"), else where the order stands in plain words.
+ * A status the app does not know shows as it is, in grey.
+ */
+export function orderRowTag(
+  status: string,
+  ratePaise: number | null,
+  viewer: { canFillRate: boolean; canApprove: boolean; canDispatch: boolean },
+): OrderRowTag {
+  if (!isOrderStatus(status)) return { label: status, tone: "cancelled" };
   switch (status) {
     case "placed":
-      return ratePaise === null ? "rate" : "approve";
+      if (ratePaise === null) return { label: viewer.canFillRate ? "Add rate" : "No rate yet", tone: "placed" };
+      return { label: viewer.canApprove ? "To approve" : "Waiting", tone: "placed" };
     case "approved":
-      return "send";
+      return { label: viewer.canDispatch ? "To send" : "Approved", tone: "approved" };
     case "partly_dispatched":
-      return "partly";
-    default:
-      return "done";
+      return { label: "Partly sent", tone: "partly_dispatched" };
+    case "dispatched":
+      return { label: "Sent", tone: "dispatched" };
+    case "rejected":
+      return { label: "Rejected", tone: "rejected" };
+    case "cancelled":
+      return { label: "Cancelled", tone: "cancelled" };
   }
 }
 
-/** In All the missing rate is usually someone else's to fill, so it does not say "to fill". */
-export function orderGroupLabel(group: OrderGroup, scope: OrderScope): string {
-  switch (group) {
-    case "rate":
-      return scope === "mine" ? "Rate to fill" : "No rate yet";
-    case "approve":
-      return "To approve";
-    case "send":
-      return "To send";
-    case "partly":
-      return "Partly sent";
-    case "done":
-      return "Done";
-  }
-}
-
-/** Orders by group, in ORDER_GROUPS order (Done last), keeping their order inside a group. Empty groups are left out. */
-export function groupOrders<T extends { status: string; ratePaise: number | null }>(
-  rows: readonly T[],
-  scope: OrderScope,
-): { group: OrderGroup; label: string; rows: T[] }[] {
-  return ORDER_GROUPS.map((group) => ({
-    group,
-    label: orderGroupLabel(group, scope),
-    rows: rows.filter((r) => orderGroupOf(r.status, r.ratePaise) === group),
-  })).filter((g) => g.rows.length > 0);
+/** Rows under "Today" (India time) and "Earlier", keeping their order. An empty part is left out. */
+export function splitByToday<T extends { createdAt: Date }>(rows: readonly T[], now: Date): { label: "Today" | "Earlier"; rows: T[] }[] {
+  const today = toISTDateKey(now);
+  const isToday = (r: T) => toISTDateKey(r.createdAt) === today;
+  return [
+    { label: "Today" as const, rows: rows.filter(isToday) },
+    { label: "Earlier" as const, rows: rows.filter((r) => !isToday(r)) },
+  ].filter((g) => g.rows.length > 0);
 }
 
 /* ---------- The list's address ---------- */
@@ -222,31 +211,27 @@ export type OrdersListState = {
   /** Set only for people with Mine / All. */
   scope?: OrderScope;
   q: string;
-  done: boolean;
   n: number;
 };
 
 /**
  * The list's state from address values, each one checked. Used for the list itself and for the way back
- * from an order, so both agree. For a sales person, the focused "Rate to fill" list has no scope, search or
- * Done, a search always shows Done, and pages only count while Done is showing.
+ * from an order, so both agree. For a sales person, the focused "Rate to fill" list has no scope or search.
  */
 export function parseOrdersListState(raw: Record<string, unknown>, role: string | null | undefined): OrdersListState {
   // Search is for staff; a shop's own login sees few orders.
   const q = isStaff(role) ? parseOrderSearch(raw.q) : "";
   const n = parsePages(raw.n);
-  if (!hasScopeTabs(role)) return { show: orderFilterValue(parseOrderFilter(raw.show, role), role), q, done: false, n };
-  if (first(raw.show) === "rate") return { show: "rate", q: "", done: false, n };
-  const done = !q && parseDone(raw.done);
-  return { show: "", scope: parseOrderScope(raw.scope, role), q, done, n: q || done ? n : 1 };
+  if (!hasScopeTabs(role)) return { show: orderFilterValue(parseOrderFilter(raw.show, role), role), q, n };
+  if (first(raw.show) === "rate") return { show: "rate", q: "", n };
+  return { show: "", scope: parseOrderScope(raw.scope, role), q, n };
 }
 
-function ordersListQuery({ show, scope, q, done, n }: Partial<OrdersListState>): string {
+function ordersListQuery({ show, scope, q, n }: Partial<OrdersListState>): string {
   const params = new URLSearchParams();
   if (show) params.set("show", show);
   if (scope === "all") params.set("scope", "all");
   if (q) params.set("q", q);
-  if (done) params.set("done", "1");
   if (n && n > 1) params.set("n", String(n));
   return params.toString();
 }

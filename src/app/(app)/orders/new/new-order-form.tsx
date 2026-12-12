@@ -227,7 +227,7 @@ export function NewOrderForm({
           requestId,
         }),
       (res) => {
-        if (res.ok) router.push("/orders");
+        if (res.ok) router.push("/orders?placed=1");
         else setError(res.error);
       },
     );
