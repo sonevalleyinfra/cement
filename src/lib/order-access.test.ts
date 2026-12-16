@@ -264,9 +264,8 @@ describe("historyRateLine", () => {
 describe("orderAmountSummary", () => {
   it("nothing sent: the order's rate and the total at that rate", () => {
     expect(orderAmountSummary({ status: "approved", bags: 50, ratePaise: 36000, loads: [] })).toEqual({
-      caption: "Rate ₹360.00 per bag",
       totalPaise: 1_800_000,
-      lines: [],
+      lines: ["₹360 per bag"],
     });
   });
   it("no rate yet: nothing to show", () => {
@@ -280,18 +279,17 @@ describe("orderAmountSummary", () => {
       loads: [{ bags: 40, ratePaise: 36000 }],
     });
     expect(a).toEqual({
-      caption: "Total",
       totalPaise: 40 * 36000 + 60 * 37000,
-      lines: ["Billed ₹14,400.00", "60 bags not sent, at ₹370.00 per bag"],
+      lines: ["Sent so far ₹14,400", "60 bags not sent, at ₹370 per bag"],
     });
   });
   it("one bag left is singular", () => {
     const a = orderAmountSummary({ status: "partly_dispatched", bags: 41, ratePaise: 36000, loads: [{ bags: 40, ratePaise: 36000 }] });
-    expect(a?.lines[1]).toBe("1 bag not sent, at ₹360.00 per bag");
+    expect(a?.lines[1]).toBe("1 bag not sent, at ₹360 per bag");
   });
   it("cancelled after some bags went out: only what was billed, no single rate", () => {
     const a = orderAmountSummary({ status: "cancelled", bags: 100, ratePaise: 36000, loads: [{ bags: 40, ratePaise: 35000 }] });
-    expect(a).toEqual({ caption: "Billed", totalPaise: 1_400_000, lines: [] });
+    expect(a).toEqual({ totalPaise: 1_400_000, lines: [] });
   });
   it("cancelled or rejected with nothing sent: nothing, so no misleading rate", () => {
     expect(orderAmountSummary({ status: "cancelled", bags: 100, ratePaise: 36000, loads: [] })).toBeNull();
@@ -307,7 +305,10 @@ describe("orderAmountSummary", () => {
         { bags: 60, ratePaise: 37000 },
       ],
     });
-    expect(a).toEqual({ caption: "Billed", totalPaise: 40 * 36000 + 60 * 37000, lines: [] });
+    expect(a).toEqual({ totalPaise: 40 * 36000 + 60 * 37000, lines: [] });
+  });
+  it("a rate with paise keeps them", () => {
+    expect(orderAmountSummary({ status: "placed", bags: 10, ratePaise: 36050, loads: [] })?.lines).toEqual(["₹360.50 per bag"]);
   });
 });
 

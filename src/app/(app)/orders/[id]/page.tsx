@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { ChevronDown, Phone } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { GroupCaption } from "@/components/app/group-caption";
 import { PageHeader } from "@/components/app/page-header";
 import { ReverseSheet } from "@/components/app/reverse-sheet";
 import { StatusChip } from "@/components/app/status-chip";
@@ -22,29 +24,39 @@ import {
   orderAmountSummary,
 } from "@/lib/order-access";
 import { DELIVER_TO_LABELS, notesForViewer, orderSourceLabel } from "@/lib/order-delivery-rules";
-import { orderBackHref } from "@/lib/order-filter-rules";
-import { canCancelOrder, canEditOrderBags, isOrderStatus, orderTotalPaise, remainingBags } from "@/lib/order-rules";
+import { orderBackHref, orderRowTag } from "@/lib/order-filter-rules";
+import { canCancelOrder, canEditOrderBags, orderTotalPaise, remainingBags } from "@/lib/order-rules";
 import { canChangeRate, canFillRate } from "@/lib/rate-rules";
 import { reasonLabel } from "@/lib/reason-codes";
 import { isReversibleOrderStatus, reversedByLoad } from "@/lib/reversal-rules";
 import { can } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import { requireUser } from "@/lib/session";
 import { getPlaces } from "@/lib/stock-places";
 import { placeKey } from "@/lib/stock-rules";
 import { bagsText } from "@/lib/words";
-import Link from "next/link";
-import { CancelForm } from "./cancel-form";
-import { DirectApprove } from "./direct-approve";
-import { EditBagsForm } from "./edit-bags-form";
+import { OrderActions } from "./order-actions";
 import { RateForm } from "./rate-form";
 
-/** One row of the facts block: a muted label on the left, the value on the right. */
+const cardClass = "flex flex-col gap-1 rounded-3xl bg-card p-4 shadow-card ring-1 ring-foreground/6";
+
+/** A small grey label over its value. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-8 items-baseline justify-between gap-4">
-      <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
-      <span className="text-right text-base font-semibold break-words">{children}</span>
+    <div className="flex flex-col">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-base break-words">{children}</span>
     </div>
+  );
+}
+
+/** A phone number to tap and call, 48px tall. */
+function CallLink({ phone, name }: { phone: string; name?: string | null }) {
+  return (
+    <a href={`tel:${phone}`} className="tabular -my-1 inline-flex min-h-12 items-center gap-2 self-start text-base font-semibold">
+      <Phone aria-hidden className="size-4 text-emerald-700" />
+      {name ? `${name} · ${phone}` : phone}
+    </a>
   );
 }
 
@@ -175,184 +187,138 @@ export default async function OrderDetailPage({
         ])
       : [null, null];
 
+  // An order with no rate shows the rate box itself; a rate that is set is changed from the links.
+  const fillNow = rateMode === "fill" && o.ratePaise === null;
+  const tag = orderRowTag(o.status, o.ratePaise, { canFillRate: fillNow, canApprove, canDispatch: canDispatchOrder });
+  const address = site ? o.siteAddress : [o.retailerAddress, o.retailerPlace, o.retailerPincode].filter(Boolean).join(", ");
+  const phone = o.receiverPhone || (!site ? o.retailerPhone : null);
+
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={o.retailer} back={back} action={isOrderStatus(o.status) && <StatusChip status={o.status} />}>
-        <p>
-          {o.product} · <span className="tabular">{bagsText(o.bags)}</span>
-          {showPrice && o.ratePaise !== null && (
-            <span className="tabular text-muted-foreground"> · @ {formatINR(o.ratePaise)}/bag</span>
-          )}
+      <PageHeader title={o.retailer} back={back} action={<StatusChip status={tag.tone} label={tag.label} />} />
+      <div className={cardClass}>
+        <p className="text-sm text-muted-foreground">
+          <span className="tabular">{bagsText(o.bags)}</span> · {o.product}
         </p>
-        {cancelled && <p>{cancelled}</p>}
-      </PageHeader>
-      {canCollect && duesPaise > 0 && isDispatched && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 shadow-xs">
-          <div>
-            <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Shop Dues Pending</span>
-            <p className="text-xl font-black text-foreground">{formatINR(duesPaise)}</p>
-          </div>
-          <Link
-            href={`/receipts/new?retailer=${o.retailerId}`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all"
-          >
-            Collect Payment &rarr;
-          </Link>
-        </div>
-      )}
-      {(canEditBags || canDispatchOrder) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {canEditBags && (
-            <EditBagsForm
-              orderId={o.id}
-              currentBags={o.bags}
-              sentBags={sentBags}
-              role={user.role}
-              status={o.status}
-            />
-          )}
-          {canDispatchOrder && (
-            <Link
-              href={`/dispatch?orderId=${o.id}`}
-              className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity ml-auto"
-            >
-              🚚 Dispatch Order ({bagsText(notSent)} left)
-            </Link>
-          )}
-        </div>
-      )}
-      {canApprove && <DirectApprove orderId={o.id} ratePaise={o.ratePaise!} />}
-      <div className="flex flex-col gap-1 rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
-        <Fact label="Deliver to">
-          {site
-            ? `${DELIVER_TO_LABELS.site} · ${o.siteAddress ?? ""}`
-            : `${DELIVER_TO_LABELS.shop}${
-                [o.retailerAddress, o.retailerPlace, o.retailerPincode].filter(Boolean).length > 0
-                  ? ` · ${[o.retailerAddress, o.retailerPlace, o.retailerPincode].filter(Boolean).join(", ")}`
-                  : ""
-              }`}
-        </Fact>
-        {(o.receiverName || o.receiverPhone || (!site && o.retailerPhone)) && (
-          <Fact label={site ? "Receiver" : "Contact"}>
-            {o.receiverName}
-            {o.receiverName && (o.receiverPhone || (!site && o.retailerPhone)) && " · "}
-            {(o.receiverPhone || (!site && o.retailerPhone)) && (
-              <a
-                href={`tel:${o.receiverPhone || o.retailerPhone}`}
-                className="tabular -my-2 inline-flex min-h-12 items-center underline underline-offset-2"
-              >
-                {o.receiverPhone || o.retailerPhone}
-              </a>
-            )}
-          </Fact>
+        {amount ? (
+          <>
+            <p className="tabular text-2xl font-bold">{formatINR(amount.totalPaise, { hidePaise: true })}</p>
+            {amount.lines.map((line) => (
+              <p key={line} className="tabular text-sm text-muted-foreground">
+                {line}
+              </p>
+            ))}
+          </>
+        ) : (
+          showPrice && o.ratePaise === null && o.status === "placed" && <p className="text-base font-semibold">No rate yet</p>
         )}
+        {cancelled && <p className="text-sm text-muted-foreground">{cancelled}</p>}
+      </div>
+      <div className={cn(cardClass, "gap-3")}>
+        <Fact label={`Send to ${site ? DELIVER_TO_LABELS.site.toLowerCase() : DELIVER_TO_LABELS.shop.toLowerCase()}`}>{address || o.retailer}</Fact>
+        {phone ? <CallLink phone={phone} name={o.receiverName} /> : o.receiverName && <Fact label="Receiver">{o.receiverName}</Fact>}
         {o.requiredBy && <Fact label="Needed by">{formatDate(o.requiredBy)}</Fact>}
-        {showPrice && o.source && <Fact label="Source">{orderSourceLabel(o.source)}</Fact>}
-        {notes.shopNote && <Fact label={showPrice ? "Note for shop" : "Note"}>{notes.shopNote}</Fact>}
+        {notes.shopNote && <Fact label={showPrice ? "Shop's note" : "Your note"}>{notes.shopNote}</Fact>}
         {notes.staffNote && <Fact label="Staff note">{notes.staffNote}</Fact>}
       </div>
-      {amount && (
-        <div className="rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
-          <div className="text-xs text-muted-foreground">{amount.caption}</div>
-          <div className="tabular text-2xl font-bold">{formatINR(amount.totalPaise)}</div>
-          {amount.lines.map((line) => (
-            <div key={line} className="tabular text-xs text-muted-foreground">
-              {line}
-            </div>
-          ))}
-        </div>
-      )}
       {loads.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {loads.map((l) =>
-            l.bags < 0 ? (
-              <li key={l.id} className="flex items-baseline justify-between gap-2 rounded-2xl bg-muted px-4 py-3 text-sm">
-                <span>
-                  <span className="tabular font-semibold">−{bagsText(-l.bags)}</span> returned
-                  {showPrice && l.reasonCode && l.reasonCode !== "returned" && ` · ${reasonLabel(l.reasonCode, "reversal")}`}
-                </span>
-                <span className="text-xs text-muted-foreground">{formatDateTime(l.createdAt)}</span>
-              </li>
-            ) : (
-            <li key={l.id} className="rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="tabular text-lg font-bold">
-                  {bagsText(l.bags)}
-                  {showPrice && l.ratePaise !== null && (
-                    <span className="text-sm font-normal text-muted-foreground"> @ {formatINR(l.ratePaise)}/bag</span>
-                  )}
-                </span>
-                {showPrice && l.trackingId && (
-                  <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-primary">
-                    {l.trackingId}
+        <section aria-labelledby="order-sent" className="flex flex-col gap-2">
+          <GroupCaption id="order-sent" label="Sent" />
+          <ul className="flex flex-col divide-y divide-border/60 rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">
+            {loads.map((l) =>
+              l.bags < 0 ? (
+                <li key={l.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
+                  <span className="text-base font-semibold">
+                    <span className="tabular">{bagsText(-l.bags)}</span> returned
+                    {showPrice && l.reasonCode && l.reasonCode !== "returned" && (
+                      <span className="font-normal text-muted-foreground"> · {reasonLabel(l.reasonCode, "reversal")}</span>
+                    )}
                   </span>
-                )}
-                <span className="text-sm font-semibold">{l.vehicle}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>{l.driverName}</span>
-                {l.driverPhone && (
-                  <a
-                    href={`tel:${l.driverPhone}`}
-                    className="tabular -my-1 -mr-2 inline-flex min-h-12 min-w-12 items-center justify-end px-2 text-sm font-semibold text-foreground underline underline-offset-2"
-                  >
-                    {l.driverPhone}
-                  </a>
-                )}
-              </div>
-              <div className="text-xs text-muted-foreground">{formatDateTime(l.createdAt)}</div>
-              {showPrice && (
-                <div className="text-xs text-muted-foreground">
-                  {formatINR(l.ratePaise)} per bag · {formatINR(l.bags * l.ratePaise)}
-                </div>
-              )}
-              {canReverse && leftOf(l) > 0 ? (
-                <div className="flex justify-end">
-                  <ReverseSheet
-                    left={leftOf(l)}
-                    target={{
-                      kind: "dispatch",
-                      id: l.id,
-                      places: backPlaces,
-                      defaultPlace: defaultBackPlace(l, backPlaces),
-                    }}
-                  />
-                </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatDate(l.createdAt)}</span>
+                </li>
               ) : (
-                showPrice &&
-                leftOf(l) === 0 && <div className="text-right text-xs font-semibold text-muted-foreground">Reversed</div>
-              )}
-            </li>
-            ),
-          )}
-        </ul>
-      )}
-      {rateMode && (
-        <RateForm
-          orderId={o.id}
-          bags={notSent}
-          billedPaise={billedPaise}
-          mode={rateMode}
-          hasRate={o.ratePaise !== null}
-          rateHint={rateHint}
-          stockBags={stockBags}
-        />
-      )}
-      {canCancel && <CancelForm orderId={o.id} notSent={notSent} sent={sentBags} />}
-      <ol className="flex flex-col gap-3 border-l pl-4">
-        {events.map((e) => (
-          <li key={e.id}>
-            <div className="text-sm font-semibold">{historyStepLabel(e)}</div>
-            <div className="text-xs text-muted-foreground">
-              {e.actor} · {formatDateTime(e.createdAt)}
-            </div>
-            {historyRateLine(user.role, e) && (
-              <div className="tabular text-sm font-semibold">{historyRateLine(user.role, e)}</div>
+                <li key={l.id} className="flex flex-col px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-base font-semibold">
+                      <span className="tabular">{bagsText(l.bags)}</span> · {l.vehicle}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{formatDate(l.createdAt)}</span>
+                  </div>
+                  {showPrice && (
+                    <span className="tabular text-sm text-muted-foreground">
+                      {formatINR(l.ratePaise, { hidePaise: true })} per bag · {formatINR(l.bags * l.ratePaise, { hidePaise: true })}
+                    </span>
+                  )}
+                  {l.driverPhone ? (
+                    <CallLink phone={l.driverPhone} name={l.driverName} />
+                  ) : (
+                    l.driverName && <span className="text-sm text-muted-foreground">{l.driverName}</span>
+                  )}
+                  {showPrice && l.trackingId && <span className="text-xs text-muted-foreground">Trip no. {l.trackingId}</span>}
+                  {canReverse && leftOf(l) > 0 ? (
+                    <div className="flex justify-end">
+                      <ReverseSheet
+                        left={leftOf(l)}
+                        target={{
+                          kind: "dispatch",
+                          id: l.id,
+                          places: backPlaces,
+                          defaultPlace: defaultBackPlace(l, backPlaces),
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    showPrice && leftOf(l) === 0 && <span className="text-xs font-semibold text-muted-foreground">Taken back</span>
+                  )}
+                </li>
+              ),
             )}
-            {historyReason(e) && <div className="text-sm">{historyReason(e)}</div>}
-          </li>
-        ))}
-      </ol>
+          </ul>
+        </section>
+      )}
+      {fillNow && (
+        <RateForm orderId={o.id} bags={notSent} billedPaise={billedPaise} mode="fill" rateHint={rateHint} stockBags={stockBags} />
+      )}
+      <details className="group rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-base font-semibold [&::-webkit-details-marker]:hidden">
+          History
+          <ChevronDown aria-hidden className="size-5 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+        </summary>
+        <ol className="flex flex-col gap-3 px-4 pb-4">
+          {showPrice && o.source && <li className="text-sm text-muted-foreground">Order came by: {orderSourceLabel(o.source)}</li>}
+          {events.map((e) => (
+            <li key={e.id}>
+              <div className="text-sm font-semibold">{historyStepLabel(e)}</div>
+              <div className="text-xs text-muted-foreground">
+                {e.actor} · {formatDateTime(e.createdAt)}
+              </div>
+              {historyRateLine(user.role, e) && <div className="tabular text-sm font-semibold">{historyRateLine(user.role, e)}</div>}
+              {historyReason(e) && <div className="text-sm">{historyReason(e)}</div>}
+            </li>
+          ))}
+        </ol>
+      </details>
+      <OrderActions
+        orderId={o.id}
+        retailerId={o.retailerId}
+        status={o.status}
+        role={user.role}
+        bags={o.bags}
+        sentBags={sentBags}
+        notSent={notSent}
+        ratePaise={o.ratePaise}
+        billedPaise={billedPaise}
+        rateHint={rateHint}
+        stockBags={stockBags}
+        may={{
+          approve: canApprove,
+          send: canDispatchOrder,
+          changeBags: canEditBags,
+          changeRate: fillNow ? null : rateMode,
+          cancel: canCancel,
+          collect: canCollect && duesPaise > 0,
+        }}
+      />
     </div>
   );
 }

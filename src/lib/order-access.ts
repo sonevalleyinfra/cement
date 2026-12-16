@@ -78,7 +78,7 @@ export function cancelledNote(status: string, orderedBags: number, sentBags: num
   return `${sentBags} of ${orderedBags} bags dispatched`;
 }
 
-export type OrderAmount = { caption: string; totalPaise: number; lines: string[] };
+export type OrderAmount = { totalPaise: number; lines: string[] };
 
 /**
  * The money box on an order, for staff only (a shop never sees rates or amounts). It never shows one
@@ -98,17 +98,15 @@ export function orderAmountSummary(order: {
   const totalPaise = orderValuePaise(order);
   if (totalPaise === null) return null;
   if (order.loads.length === 0) {
-    return order.ratePaise === null
-      ? null
-      : { caption: `Rate ${formatINR(order.ratePaise)} per bag`, totalPaise, lines: [] };
+    return order.ratePaise === null ? null : { totalPaise, lines: [`${formatINR(order.ratePaise, { hidePaise: true })} per bag`] };
   }
   const closed = isOrderStatus(order.status) && ["rejected", "dispatched", "cancelled"].includes(order.status);
-  if (closed) return { caption: "Billed", totalPaise, lines: [] };
+  if (closed) return { totalPaise, lines: [] };
   const billed = order.loads.reduce((n, l) => n + orderTotalPaise(l.bags, l.ratePaise), 0);
   const left = remainingBags(order.bags, order.loads.reduce((n, l) => n + l.bags, 0));
-  const lines = [`Billed ${formatINR(billed)}`];
-  if (left > 0 && order.ratePaise !== null) lines.push(`${bagsText(left)} not sent, at ${formatINR(order.ratePaise)} per bag`);
-  return { caption: "Total", totalPaise, lines };
+  const lines = [`Sent so far ${formatINR(billed, { hidePaise: true })}`];
+  if (left > 0 && order.ratePaise !== null) lines.push(`${bagsText(left)} not sent, at ${formatINR(order.ratePaise, { hidePaise: true })} per bag`);
+  return { totalPaise, lines };
 }
 
 /** Words that give a price away in a free-text staff reason. */
