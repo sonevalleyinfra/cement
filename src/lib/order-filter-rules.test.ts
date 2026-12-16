@@ -18,15 +18,11 @@ import {
   parseOrderFilter,
   rateFilterOwnShopsOnly,
   buildRetailersHref,
-  DONE_ORDER_STATUSES,
-  groupOrders,
   hasScopeTabs,
-  OPEN_ORDER_STATUSES,
   orderBackHref,
   orderDetailHref,
-  orderGroupLabel,
-  orderGroupOf,
-  parseDone,
+  orderRowTag,
+  splitByToday,
   parseOrderScope,
   parseOrdersListState,
   parseRetailerScope,
@@ -187,7 +183,7 @@ describe("parsePages", () => {
 describe("buildOrdersHref", () => {
   it("leaves out empty and default parts", () => {
     expect(buildOrdersHref({})).toBe("/orders");
-    expect(buildOrdersHref({ show: "", q: "", n: 1, done: false, scope: "mine" })).toBe("/orders");
+    expect(buildOrdersHref({ show: "", q: "", n: 1, scope: "mine" })).toBe("/orders");
   });
 
   it("keeps the search across tabs and pages", () => {
@@ -196,9 +192,9 @@ describe("buildOrdersHref", () => {
     expect(buildOrdersHref({ show: "all", n: 3 })).toBe("/orders?show=all&n=3");
   });
 
-  it("includes All and an open Done", () => {
+  it("includes All and the pages", () => {
     expect(buildOrdersHref({ scope: "all" })).toBe("/orders?scope=all");
-    expect(buildOrdersHref({ scope: "all", done: true, n: 2 })).toBe("/orders?scope=all&done=1&n=2");
+    expect(buildOrdersHref({ scope: "all", n: 2 })).toBe("/orders?scope=all&n=2");
   });
 });
 
@@ -231,88 +227,70 @@ describe("parseOrderScope", () => {
   });
 });
 
-describe("parseDone", () => {
-  it("only 1 opens it", () => {
-    expect(parseDone("1")).toBe(true);
-    expect(parseDone(["1"])).toBe(true);
-    expect(parseDone("0")).toBe(false);
-    expect(parseDone("true")).toBe(false);
-    expect(parseDone(undefined)).toBe(false);
-  });
-});
+describe("orderRowTag", () => {
+  const nobody = { canFillRate: false, canApprove: false, canDispatch: false };
 
-describe("orderGroupOf", () => {
   it.each([
-    ["placed", null, "rate"],
-    ["placed", 35000, "approve"],
-    ["approved", null, "send"],
-    ["approved", 35000, "send"],
-    ["partly_dispatched", null, "partly"],
-    ["partly_dispatched", 35000, "partly"],
-    ["dispatched", null, "done"],
-    ["dispatched", 35000, "done"],
-    ["rejected", null, "done"],
-    ["rejected", 35000, "done"],
-    ["cancelled", null, "done"],
-    ["cancelled", 35000, "done"],
-  ])("%s with rate %s is %s", (status, rate, group) => {
-    expect(orderGroupOf(status, rate)).toBe(group);
+    ["placed", null, "No rate yet", "placed"],
+    ["placed", 35000, "Waiting", "placed"],
+    ["approved", 35000, "Approved", "approved"],
+    ["partly_dispatched", 35000, "Partly sent", "partly_dispatched"],
+    ["dispatched", 35000, "Sent", "dispatched"],
+    ["rejected", 35000, "Rejected", "rejected"],
+    ["cancelled", null, "Cancelled", "cancelled"],
+  ] as const)("%s with rate %s reads %s", (status, rate, label, tone) => {
+    expect(orderRowTag(status, rate, nobody)).toEqual({ label, tone });
   });
 
-  it("open and done statuses cover every status once", () => {
-    expect([...OPEN_ORDER_STATUSES, ...DONE_ORDER_STATUSES].sort()).toEqual([...ORDER_STATUSES].sort());
-    for (const s of DONE_ORDER_STATUSES) expect(orderGroupOf(s, null)).toBe("done");
-    for (const s of OPEN_ORDER_STATUSES) expect(orderGroupOf(s, 1)).not.toBe("done");
+  it("names the viewer's own next job", () => {
+    expect(orderRowTag("placed", null, { ...nobody, canFillRate: true }).label).toBe("Add rate");
+    expect(orderRowTag("placed", 35000, { ...nobody, canApprove: true }).label).toBe("To approve");
+    expect(orderRowTag("approved", 35000, { ...nobody, canDispatch: true }).label).toBe("To send");
+    // A job that is not this order's next step changes nothing.
+    expect(orderRowTag("placed", null, { ...nobody, canApprove: true }).label).toBe("No rate yet");
+    expect(orderRowTag("dispatched", 35000, { canFillRate: true, canApprove: true, canDispatch: true }).label).toBe("Sent");
   });
-});
 
-describe("orderGroupLabel", () => {
-  it("says the missing rate differently in All", () => {
-    expect(orderGroupLabel("rate", "mine")).toBe("Rate to fill");
-    expect(orderGroupLabel("rate", "all")).toBe("No rate yet");
-  });
-  it("the other labels are the same in both", () => {
-    for (const scope of ["mine", "all"] as const) {
-      expect(orderGroupLabel("approve", scope)).toBe("To approve");
-      expect(orderGroupLabel("send", scope)).toBe("To send");
-      expect(orderGroupLabel("partly", scope)).toBe("Partly sent");
-      expect(orderGroupLabel("done", scope)).toBe("Done");
-    }
+  it("has a tag for every status, and shows an unknown one in grey", () => {
+    for (const s of ORDER_STATUSES) expect(orderRowTag(s, null, nobody).label).not.toBe("");
+    expect(orderRowTag("on_hold", null, nobody)).toEqual({ label: "on_hold", tone: "cancelled" });
   });
 });
 
-describe("groupOrders", () => {
-  const row = (id: string, status: string, ratePaise: number | null = null) => ({ id, status, ratePaise });
+describe("splitByToday", () => {
+  const row = (id: string, iso: string) => ({ id, createdAt: new Date(iso) });
+  // 12 Dec 2026, 10:00 in India.
+  const now = new Date("2026-12-12T04:30:00Z");
 
-  it("orders the groups, Done last, and keeps the order inside each", () => {
-    const groups = groupOrders(
+  it("uses the India day, not the UTC day", () => {
+    const parts = splitByToday(
       [
-        row("a", "dispatched"),
-        row("b", "partly_dispatched"),
-        row("c", "approved"),
-        row("d", "placed", 100),
-        row("e", "placed"),
-        row("f", "placed"),
+        row("a", "2026-12-12T03:00:00Z"),
+        // 11 Dec 19:00 UTC is already 12 Dec 00:30 in India.
+        row("b", "2026-12-11T19:00:00Z"),
+        // 11 Dec 18:00 UTC is still 11 Dec 23:30 in India.
+        row("c", "2026-12-11T18:00:00Z"),
       ],
-      "mine",
+      now,
     );
-    expect(groups.map((g) => g.group)).toEqual(["rate", "approve", "send", "partly", "done"]);
-    expect(groups[0].rows.map((r) => r.id)).toEqual(["e", "f"]);
+    expect(parts.map((p) => [p.label, p.rows.map((r) => r.id)])).toEqual([
+      ["Today", ["a", "b"]],
+      ["Earlier", ["c"]],
+    ]);
   });
 
-  it("hides empty groups and labels by scope", () => {
-    const groups = groupOrders([row("a", "placed"), row("b", "cancelled")], "all");
-    expect(groups.map((g) => g.label)).toEqual(["No rate yet", "Done"]);
-    expect(groupOrders([], "mine")).toEqual([]);
+  it("leaves an empty part out", () => {
+    expect(splitByToday([row("c", "2026-12-01T10:00:00Z")], now).map((p) => p.label)).toEqual(["Earlier"]);
+    expect(splitByToday([row("a", "2026-12-12T03:00:00Z")], now).map((p) => p.label)).toEqual(["Today"]);
+    expect(splitByToday([], now)).toEqual([]);
   });
 });
 
 describe("parseOrdersListState", () => {
   it("other roles keep their tabs and have no scope", () => {
-    expect(parseOrdersListState({ show: "approve", q: "ram", n: "2", scope: "all", done: "1" }, "accounts")).toEqual({
+    expect(parseOrdersListState({ show: "approve", q: "ram", n: "2", scope: "all" }, "accounts")).toEqual({
       show: "approve",
       q: "ram",
-      done: false,
       n: 2,
     });
   });
@@ -322,32 +300,20 @@ describe("parseOrdersListState", () => {
   });
 
   it("sales only keeps show=rate, which drops everything else but the pages", () => {
-    expect(parseOrdersListState({ show: "rate", scope: "all", q: "ram", done: "1", n: "2" }, "sales")).toEqual({
+    expect(parseOrdersListState({ show: "rate", scope: "all", q: "ram", n: "2" }, "sales")).toEqual({
       show: "rate",
       q: "",
-      done: false,
       n: 2,
     });
     expect(parseOrdersListState({ show: "open" }, "sales").show).toBe("");
     expect(parseOrdersListState({ show: "approve" }, "sales").show).toBe("");
   });
 
-  it("sales pages only count while Done shows, and a search always shows it", () => {
-    expect(parseOrdersListState({ n: "3" }, "sales")).toEqual({ show: "", scope: "mine", q: "", done: false, n: 1 });
-    expect(parseOrdersListState({ done: "1", n: "3", scope: "all" }, "sales")).toEqual({
-      show: "",
-      scope: "all",
-      q: "",
-      done: true,
-      n: 3,
-    });
-    expect(parseOrdersListState({ q: "ram", done: "1", n: "2" }, "sales")).toEqual({
-      show: "",
-      scope: "mine",
-      q: "ram",
-      done: false,
-      n: 2,
-    });
+  it("sales gets Mine unless the address says all, with search and pages", () => {
+    expect(parseOrdersListState({ n: "3" }, "sales")).toEqual({ show: "", scope: "mine", q: "", n: 3 });
+    expect(parseOrdersListState({ q: "ram", n: "2", scope: "all" }, "sales")).toEqual({ show: "", scope: "all", q: "ram", n: 2 });
+    // The old "Done" switch is gone: it is ignored.
+    expect(parseOrdersListState({ done: "1" }, "sales")).toEqual({ show: "", scope: "mine", q: "", n: 1 });
   });
 });
 
@@ -360,7 +326,7 @@ describe("orderDetailHref and orderBackHref", () => {
   });
 
   it("round-trips the list state", () => {
-    const state = { scope: "all", q: "ram & sons", done: false, n: 2, show: "" } as const;
+    const state = { scope: "all", q: "ram & sons", n: 2, show: "" } as const;
     const href = orderDetailHref(id, state);
     expect(href).toBe(`/orders/${id}?from=scope%3Dall%26q%3Dram%2B%2526%2Bsons%26n%3D2`);
     expect(orderBackHref(fromOf(href), "sales")).toBe(buildOrdersHref(state));

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Sheet } from "@/components/app/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { AdjustmentForm } from "./adjustment-form";
 import { OpeningForm } from "./opening-form";
@@ -35,7 +34,7 @@ export function LedgerActions({
             href={`/receipts/new?retailer=${retailerId}`}
             className={cn(buttonVariants({ variant: "default", size: "lg" }), "w-full font-semibold")}
           >
-            Collect payment ({formatINR(duesPaise)} due)
+            Collect payment
           </Link>
         ) : canCollect ? (
           <Link

@@ -30,6 +30,8 @@ import {
   STAFF_ORDER_SOURCES,
   type DeliverTo,
 } from "@/lib/order-delivery-rules";
+import { orderSumText } from "@/lib/order-rules";
+import { checkRateInput } from "@/lib/rate-rules";
 import { groupPickerRetailers } from "@/lib/retailer-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
@@ -117,7 +119,7 @@ export function NewOrderForm({
 }) {
   const router = useRouter();
   const [retailerId, setRetailerId] = useState<string | null>(fixedRetailerId ?? initialRetailerId);
-  const [productId, setProductId] = useState<string | null>(products[0]?.id ?? null);
+  const [productId, setProductId] = useState<string | null>(null);
   const [bags, setBags] = useState("");
   const [rate, setRate] = useState("");
   const [open, setOpen] = useState(false);
@@ -194,10 +196,16 @@ export function NewOrderForm({
 
   const site = deliverTo === "site";
   const hint = firstMissing([
+    [!retailerId, "Pick a shop"],
+    [!productId, "Pick the cement"],
     [Number(bags || 0) <= 0, "Enter the bags"],
     [site && !siteAddress.trim(), "Enter the site address"],
     [site && !receiverPhone.trim(), "Enter the receiver's phone"],
   ]);
+
+  // "25 bags × ₹350 = ₹8,750" above the button, to catch a typing slip before the order is placed.
+  const typedRate = askRate ? checkRateInput(rate) : null;
+  const sum = typedRate?.ok ? orderSumText(Number(bags || 0), typedRate.paise) : null;
 
   function submit() {
     clearError();
@@ -219,7 +227,7 @@ export function NewOrderForm({
           requestId,
         }),
       (res) => {
-        if (res.ok) router.push("/orders");
+        if (res.ok) router.push("/orders?placed=1");
         else setError(res.error);
       },
     );
@@ -248,8 +256,8 @@ export function NewOrderForm({
       )}
 
       <div className="flex flex-col gap-1">
-        <SelectField label="Cement" value={productId ?? ""} onChange={setProductId} groups={productGroups(products)} />
-        {askRate && <StockHintLine stockBags={current?.stockBags ?? null} bags={Number(bags || 0)} />}
+        <SelectField label="Cement" value={productId ?? ""} onChange={setProductId} groups={productGroups(products)} placeholder="Pick cement" />
+        {askRate && productId && <StockHintLine stockBags={current?.stockBags ?? null} bags={Number(bags || 0)} />}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -270,8 +278,8 @@ export function NewOrderForm({
       </div>
 
       {askRate && (
-        <RateField value={rate} onChange={setRate} bags={Number(bags || 0)}>
-          <RateHints hint={current?.rate ?? null} rateText={rate} />
+        <RateField value={rate} onChange={setRate} placeholder="Leave empty if not decided">
+          {productId && <RateHints hint={current?.rate ?? null} rateText={rate} />}
         </RateField>
       )}
 
@@ -383,7 +391,7 @@ export function NewOrderForm({
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       <PinnedAction>
-        <FormHint>{hint}</FormHint>
+        <FormHint>{hint ?? sum}</FormHint>
         <Button onClick={submit} disabled={pending || hint !== null}>
           Place order
         </Button>

@@ -13,6 +13,7 @@
  * - Admin passes every role check (same as hasAnyRole in roles.ts).
  * - Money is integer paise only.
  */
+import { formatINR } from "./money";
 import { checkReason, type ReasonCode } from "./reason-codes";
 import { hasAnyRole, type Role } from "./roles";
 import { bagsText, isAre } from "./words";
@@ -259,4 +260,14 @@ export function orderValuePaise(order: {
   if (closed) return sent === 0 ? null : total;
   if (order.ratePaise === null) return null;
   return total + orderTotalPaise(remainingBags(order.bags, sent), order.ratePaise);
+}
+
+/**
+ * The sum shown above "Place order": "25 bags × ₹350 = ₹8,750" ("1 bag" for one).
+ * Null when there are no bags or no rate yet.
+ */
+export function orderSumText(bags: number, ratePaise: number): string | null {
+  if (!Number.isInteger(bags) || bags <= 0 || ratePaise <= 0) return null;
+  const money = (p: number) => formatINR(p, { hidePaise: true });
+  return `${bags} ${bags === 1 ? "bag" : "bags"} × ${money(ratePaise)} = ${money(orderTotalPaise(bags, ratePaise))}`;
 }

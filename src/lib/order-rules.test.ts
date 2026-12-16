@@ -304,3 +304,16 @@ describe("editing order bags and re-approval", () => {
     expect(checkEditOrderBags("partly_dispatched", 100, 50, 120)).toEqual({ ok: false, error: BAGS_ON_THE_WAY });
   });
 });
+
+describe("orderSumText", () => {
+  it("shows bags, rate and total without .00", async () => {
+    const { orderSumText } = await import("./order-rules");
+    expect(orderSumText(25, 350_00)).toBe("25 bags × ₹350 = ₹8,750");
+    expect(orderSumText(1, 335_50)).toBe("1 bag × ₹335.50 = ₹335.50");
+  });
+  it("is empty until there are bags and a rate", async () => {
+    const { orderSumText } = await import("./order-rules");
+    expect(orderSumText(0, 350_00)).toBeNull();
+    expect(orderSumText(10, 0)).toBeNull();
+  });
+});

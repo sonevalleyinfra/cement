@@ -22,13 +22,15 @@ import { changeRate, fillRate } from "../actions";
  * with a reason code (ReasonPicker; note optional); it applies to the `bags` not dispatched yet. `billedPaise` = what the loads already
  * sent were billed, so the change shows the not-sent amount and the whole order total.
  * `rateHint` / `stockBags` (staff only) show the shop's last rate, this week's range and the stock under the field.
+ * Always open: the page shows it for an order with no rate; "Change rate" among the order's links opens it
+ * with `onClose` (its Back button).
  */
 export function RateForm({
   orderId,
   bags,
   billedPaise,
   mode,
-  hasRate,
+  onClose,
   rateHint = null,
   stockBags = null,
 }: {
@@ -36,12 +38,11 @@ export function RateForm({
   bags: number;
   billedPaise: number;
   mode: "fill" | "change";
-  hasRate: boolean;
+  onClose?: () => void;
   rateHint?: RateHint | null;
   stockBags?: number | null;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(mode === "fill" && !hasRate);
   const [digits, setDigits] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -60,7 +61,7 @@ export function RateForm({
       const res =
         mode === "fill" ? await fillRate(orderId, digits) : await changeRate(orderId, digits, code ?? "", note);
       if (res.ok) {
-        setOpen(false);
+        onClose?.();
         setDigits("");
         setCode(null);
         setNote("");
@@ -70,13 +71,6 @@ export function RateForm({
     });
   }
 
-  if (!open) {
-    return (
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        Change rate
-      </Button>
-    );
-  }
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
       <RateField
@@ -104,8 +98,8 @@ export function RateForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
       <FormHint>{hint}</FormHint>
       <div className="flex gap-2">
-        {(hasRate || mode === "change") && (
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+        {onClose && (
+          <Button variant="outline" onClick={onClose} disabled={pending}>
             Back
           </Button>
         )}

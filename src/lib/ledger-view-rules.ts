@@ -116,3 +116,30 @@ export function ledgerRowsForViewer(role: string | null | undefined, rows: reado
     actorId: staff ? r.actorId : null,
   }));
 }
+
+/**
+ * The plain one-line title of a ledger row on the shop's passbook screen:
+ * "Sent 10 bags" (staff) or "Received 10 bags" (the shop's own login), "Paid, cash", and so on.
+ */
+export function passbookTitle(
+  row: Pick<LedgerSourceRow, "kind" | "amountPaise" | "bags" | "receiptMode">,
+  staff: boolean,
+): string {
+  const n = row.bags === null ? null : Math.abs(row.bags);
+  const bags = n === null ? null : `${n} ${n === 1 ? "bag" : "bags"}`;
+  switch (row.kind) {
+    case "order_debit":
+      return bags ? `${staff ? "Sent" : "Received"} ${bags}` : staff ? "Goods sent" : "Goods received";
+    case "dispatch_reversal":
+      return bags ? `${bags} returned` : "Bags returned";
+    case "receipt_credit":
+      if (row.amountPaise > 0) return "Payment reversed";
+      return row.receiptMode === "cash" || row.receiptMode === "online" ? `Paid, ${row.receiptMode}` : "Paid";
+    case "receipt_reversal":
+      return "Payment reversed";
+    case "opening":
+      return "Starting balance";
+    default:
+      return ledgerEntryLabel(row.kind, row.amountPaise);
+  }
+}
