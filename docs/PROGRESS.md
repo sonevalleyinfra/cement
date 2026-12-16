@@ -69,6 +69,13 @@ A fresh session starts here: read `docs/PLAN-v3.md`, then this list, and continu
   - [x] Back arrow on every inner screen (More screens go back to More, Notifications to Home, Home-button screens to Home)
   - [x] Home screens for all five roles (coloured job buttons, "Waiting for you", bottom bar is Home and More only, owner detail on `/business`)
   - [ ] Short forms with "More details" (new order done; shop, payment, purchase, dispatch still to do)
+  - [ ] Screen-by-screen walk-through with the owner (one screen at a time, picture options before layout changes)
+    - [x] Sign in (heading, tab name), Home (no refresh icon; a shop under "Collect from" opens its ledger)
+    - [x] Shop ledger as a passbook: amount owed, Collect, one line per entry
+    - [x] New order: pick cement, rate hint, total line
+    - [x] Orders list: one short row per order, newest first, one status tag that says whose turn it is
+    - [x] Single order: order card, send-to card with tap-to-call, history folded, one main button (Approve or Send goods), small links for Change bags, Change rate, Collect payment, Reject, Cancel
+    - [ ] Collect payment, shop dues, then accountant, logistics, shop owner and owner screens
   - [ ] Plain words (no jargon, no Hindi or Hinglish)
   - [ ] One success pattern
 - [ ] Stage 3: owner Dashboard, charts, new reports, Exceptions report, Excel and PDF
