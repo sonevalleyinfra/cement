@@ -5,10 +5,9 @@ import { EmptyState } from "@/components/app/empty-state";
 import { FilterTabs } from "@/components/app/filter-tabs";
 import { MoreDetails } from "@/components/app/more-details";
 import { PageHeader } from "@/components/app/page-header";
-import { TextLink } from "@/components/app/text-link";
 import { db } from "@/db";
 import { receipts, retailers, user as users } from "@/db/schema";
-import { formatDate, formatDateTime, toISTDateKey } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatDayMonth, toISTDateKey } from "@/lib/datetime";
 import { isUuid } from "@/lib/ids";
 import { getEntries } from "@/lib/ledger";
 import { newestFirstWithBalance } from "@/lib/ledger-rules";
@@ -19,12 +18,22 @@ import { getOverdueRows } from "@/lib/overdue";
 import { can, isStaff } from "@/lib/permissions";
 import { hasAnyRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
+import { shopAccount } from "@/lib/shop-account-rules";
 import { cn } from "@/lib/utils";
 import { daysText } from "@/lib/words";
 import { mayViewLedger } from "../access";
 import { LedgerActions } from "./ledger-actions";
 
 const money = (p: number) => formatINR(p, { hidePaise: true });
+
+function ShopList({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="px-1 text-xs font-semibold text-muted-foreground">{title}</h2>
+      <ul className="flex flex-col divide-y divide-border/60 rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">{children}</ul>
+    </section>
+  );
+}
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -93,14 +102,15 @@ export default async function RetailerLedgerPage({
   const heading = anyStaff
     ? owes.label === "Advance" ? "Paid in advance" : "Has to pay"
     : owes.label === "Advance" ? "You paid in advance" : "You have to pay";
+  // The shop's own login gets two plain lists (payments, goods received) instead of the staff passbook.
+  const own = isRetailerOnly(user.role) ? shopAccount(withBalance) : null;
   const late = anyStaff ? (await getOverdueRows()).find((r) => r.retailerId === retailerId) : undefined;
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={retailer.name}
+        title={own ? "My account" : retailer.name}
         back={staff ? "/ledger" : "/dashboard"}
-        action={isRetailerOnly(user.role) && <TextLink href="/receipts">Payments</TextLink>}
       />
 
       <div className="flex items-center gap-3 rounded-3xl bg-card p-5 shadow-card ring-1 ring-foreground/6">
@@ -109,6 +119,11 @@ export default async function RetailerLedgerPage({
           <span className={cn("tabular text-4xl font-bold", owes.label === "Advance" && "text-emerald-700")}>{money(owes.amountPaise)}</span>
           {late && late.overduePaise > 0 && (
             <span className="mt-1 text-sm font-medium text-rose-600">Late by {daysText(late.daysPastTerms)}</span>
+          )}
+          {own?.lastPaid && (
+            <span className="mt-1 text-sm text-muted-foreground">
+              Last paid <span className="tabular">{money(own.lastPaid.amountPaise)}</span> · {formatDayMonth(own.lastPaid.at)}
+            </span>
           )}
         </div>
         {anyStaff && <CallButton phone={retailer.phone} shop={retailer.name} className="size-12 text-emerald-700" />}
@@ -153,7 +168,49 @@ export default async function RetailerLedgerPage({
         </MoreDetails>
       )}
 
-      {shown.length === 0 ? (
+      {own ? (
+        own.payments.length + own.goods.length + own.other.length === 0 ? (
+          <EmptyState title="No entries yet" />
+        ) : (
+          <>
+            {own.payments.length > 0 && (
+              <ShopList title="Payments">
+                {own.payments.map((p) => (
+                  <li key={p.id} className="flex min-h-16 items-center justify-between gap-3 px-4 py-2">
+                    <div className="flex min-w-0 flex-col">
+                      <span className={cn("truncate text-base font-semibold", p.cancelled && "text-muted-foreground line-through")}>{p.how}</span>
+                      <span className="text-xs text-muted-foreground">{[formatDate(p.at), p.cancelled && p.how !== "Payment cancelled" ? "cancelled" : null].filter(Boolean).join(" · ")}</span>
+                    </div>
+                    <span className={cn("tabular shrink-0 text-lg font-bold", p.cancelled ? "text-muted-foreground line-through" : "text-emerald-700")}>
+                      {money(p.amountPaise)}
+                    </span>
+                  </li>
+                ))}
+              </ShopList>
+            )}
+            {own.goods.length > 0 && (
+              <ShopList title="Goods received">
+                {own.goods.map((g) => (
+                  <li key={g.id} className="flex min-h-16 flex-col justify-center px-4 py-2">
+                    <span className="text-base font-semibold [overflow-wrap:anywhere]">{g.text}</span>
+                    <span className="text-xs text-muted-foreground">{[formatDate(g.at), g.truck].filter(Boolean).join(" · ")}</span>
+                  </li>
+                ))}
+              </ShopList>
+            )}
+            {own.other.length > 0 && (
+              <ShopList title="Other">
+                {own.other.map((o) => (
+                  <li key={o.id} className="flex min-h-14 flex-col justify-center px-4 py-2">
+                    <span className="text-base font-semibold">{o.text}</span>
+                    <span className="text-xs text-muted-foreground">{formatDate(o.at)}</span>
+                  </li>
+                ))}
+              </ShopList>
+            )}
+          </>
+        )
+      ) : shown.length === 0 ? (
         <EmptyState title={period === "all" ? "No entries yet" : "Nothing in this period"} />
       ) : (
         <ul className="flex flex-col divide-y divide-border/60 rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">
