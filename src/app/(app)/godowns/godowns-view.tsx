@@ -97,7 +97,7 @@ export function GodownsView({ rows, canManage = true }: { rows: Row[]; canManage
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center justify-center rounded-xl border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-all hover:bg-primary/20 active:scale-95"
                         >
-                          Unload Truck Here
+                          Unload truck here
                         </Link>
                       )}
                     </div>

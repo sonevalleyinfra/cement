@@ -20,9 +20,12 @@ export async function moveBagsInTx(
   const note = input.note ?? "";
   if (placeKey(from) === placeKey(to)) return { ok: false, error: "Pick two different places." };
   // Lock both places in a fixed order (sorted keys) so two moves cannot wait on each other.
+  // The names (truck number, godown name) go in the notification people read.
+  const names = new Map<string, string>();
   for (const place of [from, to].sort((a, b) => placeKey(a).localeCompare(placeKey(b)))) {
     const locked = await lockPlace(tx, place);
     if (!locked.ok) return { ok: false, error: "Pick two active places." };
+    names.set(placeKey(place), locked.name);
   }
   const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("share");
   if (!product || !product.active) return { ok: false, error: "Pick an active product." };
@@ -67,8 +70,8 @@ export async function moveBagsInTx(
   await notifyTransfer(tx, {
     bags: input.bags,
     productName: product.name,
-    fromName: fromKey.placeKey,
-    toName: placeKey(to),
+    fromName: names.get(fromKey.placeKey) ?? "truck",
+    toName: names.get(placeKey(to)) ?? "godown",
     actorId,
   });
   return { ok: true, resultId: out.id };
