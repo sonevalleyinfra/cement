@@ -20,7 +20,6 @@ import {
   parsePlaceKey,
   placeColumns,
   placeKey,
-  transferMovements,
   type Movement,
   type PlaceRef,
   type StockKey,
@@ -39,7 +38,8 @@ import {
 } from "@/lib/purchase-rules";
 import { checkDriver, checkTruck, truckNote, type Truck } from "@/lib/vehicle-rules";
 import { generateTrackingId } from "@/lib/tracking-id";
-import { notifyPurchase, notifyTransfer } from "@/lib/notify";
+import { notifyPurchase } from "@/lib/notify";
+import { moveBagsInTx } from "@/lib/stock-moves";
 
 export type StockResult = { ok: true; trackingId?: string } | { ok: false; error: string };
 
@@ -598,44 +598,14 @@ export async function transferStock(input: TransferInput): Promise<StockResult> 
       places.to === NEW_TRUCK_PLACE
         ? { kind: "vehicle", id: await truckByNumber(tx, truck?.number ?? "", session.user.id, { name: truck?.driverName, phone: truck?.driverPhone }) }
         : places.to;
-    // The typed truck may be the very place the bags are on.
-    if (placeKey(from) === placeKey(to)) return { ok: false, error: "Pick two different places." };
-    // Lock both places in a fixed order (sorted keys) so two moves cannot wait on each other.
-    for (const place of [from, to].sort((a, b) => placeKey(a).localeCompare(placeKey(b)))) {
-      const locked = await lockPlace(tx, place);
-      if (!locked.ok) return { ok: false, error: "Pick two active places." };
-    }
-    const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("share");
-    if (!product || !product.active) return { ok: false, error: "Pick an active product." };
-    const fromKey: StockKey = { productId: input.productId, placeKey: placeKey(from) };
-    const plan = transferMovements(await currentMovements(tx, fromKey), fromKey, placeKey(to), input.bags, note);
-    if (!plan.ok) return plan;
-    const [out] = await tx
-      .insert(stockMovements)
-      .values(plan.movements.map((m) => toRow(m, session.user.id)))
-      .returning({ id: stockMovements.id });
-    await writeAudit(tx, {
-      actorId: session.user.id,
-      entity: "stock",
-      entityId: out.id,
-      action: "transfer",
-      details: {
-        productId: input.productId,
-        bags: input.bags,
-        from: fromKey.placeKey,
-        to: placeKey(to),
-        ...(truck ? { truck: truck.number } : {}),
-        ...(note ? { reason: note } : {}),
-      },
-    });
-    await notifyTransfer(tx, {
+    return moveBagsInTx(tx, session.user.id, {
+      productId: input.productId,
+      from,
+      to,
       bags: input.bags,
-      productName: product.name,
-      fromName: fromKey.placeKey,
-      toName: placeKey(to),
-      actorId: session.user.id,
+      note,
+      truckNumber: truck?.number,
     });
-    return { ok: true, resultId: out.id };
   });
   return res.ok ? done() : res;
 }

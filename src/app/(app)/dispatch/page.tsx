@@ -1,176 +1,139 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { Building2, CircleCheck, Truck } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
-import { db } from "@/db";
-import { dispatches, orders, products, retailers } from "@/db/schema";
-import { formatDate, toISTDateKey } from "@/lib/datetime";
-import { truckChips } from "@/lib/dispatch-rules";
-import { byRequiredBy, isPastRequiredBy } from "@/lib/order-delivery-rules";
-import { getBalances } from "@/lib/stock";
-import { parsePlaceKey } from "@/lib/stock-rules";
-import { resolveDispatchOrigin } from "@/lib/sales-report";
-import { getVehicleInflowOrigins } from "@/lib/truck-origins";
-import { can, rolesFor } from "@/lib/permissions";
-import { isAdmin } from "@/lib/roles";
+import { isUuid } from "@/lib/ids";
+import { backFor } from "@/lib/nav-rules";
+import { rolesFor } from "@/lib/permissions";
+import { getSendBoard } from "@/lib/send-goods";
+import { cementPlace, needText, ordersForTruck, totalBags } from "@/lib/send-goods-rules";
 import { requireRole } from "@/lib/session";
-import { getPlaces } from "@/lib/stock-places";
-import { getActiveTrucks } from "@/lib/trucks";
+import { cn } from "@/lib/utils";
 import { cleanTruckLabel } from "@/lib/vehicle-rules";
-import { DispatchView } from "./dispatch-view";
+import { bagsText } from "@/lib/words";
+import { BigBags, CementTag } from "./cement-tag";
 
-export default async function DispatchPage({
+const CARD = "flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-foreground/5 transition-transform duration-150 ease-out active:scale-[0.99]";
+
+/** Send goods: loaded trucks first (most go straight to shops), then the orders ready to send. */
+export default async function SendGoodsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ orderId?: string; truck?: string; vehicle?: string }>;
+  searchParams?: Promise<{ orderId?: string; truck?: string; vehicle?: string; sent?: string; shops?: string; moved?: string }>;
 }) {
   const { user } = await requireRole(...rolesFor("dispatch"));
   const sp = searchParams ? await searchParams : {};
-  const initialOrderId = sp?.orderId ?? null;
-  const filterTruck = (sp?.truck || sp?.vehicle)?.trim() || null;
+  const board = await getSendBoard();
 
-  // Every approved or partly dispatched order: any logistics person may send it.
-  // Only currently loaded trucks (`bags > 0`) remain in active UI; 0-bag trucks stay in DB & reports only.
-  const [rows, balances, activeTrucks, allPlaces] = await Promise.all([
-    db
-      .select({
-        id: orders.id,
-        productId: orders.productId,
-        bags: orders.bags,
-        status: orders.status,
-        deliverTo: orders.deliverTo,
-        siteAddress: orders.siteAddress,
-        receiverName: orders.receiverName,
-        receiverPhone: orders.receiverPhone,
-        requiredBy: orders.requiredBy,
-        // Logistics and admin only (this page is staff): the staff note helps loading.
-        staffNote: orders.staffNote,
-        retailer: retailers.name,
-        retailerAddress: retailers.address,
-        retailerPlace: retailers.place,
-        retailerPincode: retailers.pincode,
-        retailerPhone: retailers.phone,
-        shopCreditStatus: retailers.creditStatus,
-        product: products.name,
-        ratePaise: orders.ratePaise,
-        sent: sql<number>`coalesce((select sum(${dispatches.bags}) from ${dispatches} where ${dispatches.orderId} = ${orders.id}), 0)`.mapWith(Number),
-      })
-      .from(orders)
-      .innerJoin(retailers, eq(orders.retailerId, retailers.id))
-      .innerJoin(products, eq(orders.productId, products.id))
-      .where(inArray(orders.status, ["approved", "partly_dispatched"]))
-      .orderBy(asc(orders.createdAt))
-      .limit(100),
-    getBalances(),
-    getActiveTrucks(),
-    getPlaces(),
-  ]);
-  // The earliest "needed by" first (none last), then the oldest order first.
-  const today = toISTDateKey(new Date());
-  let pending = byRequiredBy(rows).map((r) => ({
-    ...r,
-    requiredByText: r.requiredBy ? formatDate(r.requiredBy) : null,
-    late: isPastRequiredBy(r.requiredBy, today),
-  }));
-
-  // When initiated from a specific loaded truck (?truck=...), only show orders matching products loaded on this truck
-  if (filterTruck) {
-    const truckBalances = balances.filter(
-      (b) => b.kind === "vehicle" && b.bags > 0 && cleanTruckLabel(b.placeName) === cleanTruckLabel(filterTruck),
-    );
-    const truckProductIds = new Set(truckBalances.map((b) => b.productId));
-    pending = pending.filter((r) => truckProductIds.has(r.productId));
+  // Old links: an order, or a truck by its number.
+  if (sp.orderId && isUuid(sp.orderId)) redirect(`/dispatch/order/${sp.orderId}`);
+  const asked = cleanTruckLabel(sp.truck || sp.vehicle);
+  if (asked) {
+    const truck = board.trucks.find((t) => cleanTruckLabel(t.number) === asked);
+    if (truck) redirect(`/dispatch/truck/${truck.id}`);
   }
 
-  // Places with stock history. All active godowns remain available even with filterTruck.
-  const loadedTrucks = new Set(balances.filter((b) => b.kind === "vehicle" && b.bags > 0).map((b) => b.placeKey));
-  const loadedTruckNumbers = [...loadedTrucks]
-    .map((k) => balances.find((b) => b.placeKey === k)?.placeName ?? "")
-    .filter(Boolean);
-  const chips = truckChips(
-    loadedTruckNumbers,
-    activeTrucks.map((t) => ({ truck: t.number, driverName: t.driverName, driverPhone: t.driverPhone })),
-    Math.max(50, loadedTruckNumbers.length + activeTrucks.length),
-  );
+  const sent = Number(sp.sent);
+  const shops = Number(sp.shops);
+  const moved = Number(sp.moved);
+  const done = [
+    Number.isInteger(sent) && sent > 0 ? `Sent ${bagsText(sent)}${shops > 1 ? ` to ${shops} shops` : ""}` : "",
+    Number.isInteger(moved) && moved > 0 ? `Moved ${bagsText(moved)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  const placesMap = new Map<string, { key: string; name: string; truck: string | null }>();
-
-  // 1. All active godowns (always included so Godown is always an option)
-  for (const p of allPlaces) {
-    if (p.kind === "godown" && p.active) {
-      placesMap.set(p.key, {
-        key: p.key,
-        name: p.name,
-        truck: null,
-      });
-    }
-  }
-
-  // 2. All loaded trucks from balances
-  for (const b of balances) {
-    if (b.placeActive && b.kind === "vehicle" && loadedTrucks.has(b.placeKey)) {
-      placesMap.set(b.placeKey, {
-        key: b.placeKey,
-        name: `Truck ${b.placeName}`,
-        truck: b.placeName,
-      });
-    }
-  }
-
-  const places = [...placesMap.values()].sort((a, b) =>
-    (a.truck ? 1 : 0) - (b.truck ? 1 : 0) || a.name.localeCompare(b.name)
-  );
-
-  const loadedTruckVehicleIds = [...loadedTrucks]
-    .map((k) => parsePlaceKey(k))
-    .filter((ref): ref is { kind: "vehicle"; id: string } => ref?.kind === "vehicle")
-    .map((ref) => ref.id);
-  const truckInflows = await getVehicleInflowOrigins(loadedTruckVehicleIds);
-  const placeSources: Record<string, string> = {};
-  for (const b of balances) {
-    if (!loadedTrucks.has(b.placeKey)) continue;
-    const ref = parsePlaceKey(b.placeKey);
-    if (ref?.kind !== "vehicle") continue;
-    const key = `${b.placeKey}:${b.productId}`;
-    const origin = resolveDispatchOrigin(
-      {
-        createdAt: new Date(),
-        productId: b.productId,
-        fromGodownId: null,
-        fromVehicleId: ref.id,
-        godownName: null,
-        vehicleNumber: b.placeName,
-      },
-      truckInflows,
-      new Map(),
-    );
-    placeSources[key] = origin.purchaseSource;
-    if (!placeSources[b.placeKey]) placeSources[b.placeKey] = origin.purchaseSource;
-  }
+  const onTrucks = new Map<string, number>();
+  for (const t of board.trucks) for (const l of t.loads) onTrucks.set(l.productId, (onTrucks.get(l.productId) ?? 0) + l.bags);
+  const inGodowns = new Map<string, number>();
+  for (const g of board.godowns) for (const [id, bags] of Object.entries(g.stock)) inGodowns.set(id, (inGodowns.get(id) ?? 0) + bags);
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title="Dispatch"
-        back="/more"
-        action={
-          can(user.role, "viewReports") ? (
-            <Link href="/reports/sales" className="text-sm font-medium text-primary hover:underline">
-              Sales report
-            </Link>
-          ) : undefined
-        }
-      />
-      <DispatchView
-        isAdmin={isAdmin(user.role)}
-        orders={pending}
-        places={places}
-        placeSources={placeSources}
-        truckChips={chips}
-        loadedTrucks={loadedTruckNumbers}
-        balances={balances.map((b) => ({ productId: b.productId, placeKey: b.placeKey, bags: b.bags }))}
-        initialOrderId={initialOrderId}
-        filterTruck={filterTruck}
-      />
+      <PageHeader title="Send goods" back={backFor(user.role, "/dispatch")} />
+      {done && (
+        <p role="status" className="flex items-center gap-2 rounded-xl bg-good-soft px-3 py-2 text-sm font-semibold text-good-foreground">
+          <CircleCheck aria-hidden className="size-4 shrink-0" />
+          {done}
+        </p>
+      )}
+
+      {board.trucks.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <Caption left={`Loaded trucks · ${board.trucks.length}`} right={bagsText(totalBags(board.trucks))} />
+          {board.trucks.map((t) => {
+            const need = ordersForTruck(t.loads, board.orders).length;
+            return (
+              <Link key={t.id} href={`/dispatch/truck/${t.id}`} className={CARD}>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2 text-base font-bold">
+                    <Truck aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{t.number}</span>
+                  </span>
+                  <BigBags bags={t.bags} />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {t.loads.map((l) => (
+                    <CementTag key={l.productId} label={l.label} tone={l.tone} bags={t.loads.length > 1 ? l.bags : undefined} />
+                  ))}
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className={cn("text-sm font-medium", need > 0 ? "text-good-foreground" : "text-muted-foreground")}>{needText(need)}</span>
+                  <span className="rounded-lg bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">{need > 0 ? "Send" : "Unload"}</span>
+                </div>
+              </Link>
+            );
+          })}
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2.5">
+        {board.orders.length > 0 && <Caption left={`Orders to send · ${board.orders.length}`} right={bagsText(board.orders.reduce((s, o) => s + o.left, 0))} />}
+        {board.orders.length === 0 ? (
+          <EmptyState title="No orders to send" icon={Truck} tone="blue" />
+        ) : (
+          board.orders.map((o) => {
+            const where = cementPlace(o.left, onTrucks.get(o.productId) ?? 0, inGodowns.get(o.productId) ?? 0);
+            const Icon = where.where === "godown" ? Building2 : Truck;
+            return (
+              <Link key={o.id} href={`/dispatch/order/${o.id}`} className={CARD}>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-base font-bold">{o.shop}</span>
+                  <BigBags bags={o.left} />
+                </div>
+                <div>
+                  <CementTag label={o.label} tone={o.tone} />
+                </div>
+                <div className="flex items-start justify-between gap-3 text-sm">
+                  <span className={cn("min-w-0 [overflow-wrap:anywhere]", o.late ? "font-medium text-risk-foreground" : "text-muted-foreground")}>
+                    {[o.place, o.neededBy ? `needed ${o.neededBy}` : ""].filter(Boolean).join(" · ")}
+                  </span>
+                  <span
+                    className={cn(
+                      "flex shrink-0 items-center gap-1 font-medium",
+                      where.where === "none" ? "text-risk-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {where.where !== "none" && <Icon aria-hidden className="size-4" />}
+                    {where.text}
+                  </span>
+                </div>
+                {o.blocked && <p className="text-sm font-medium text-risk-foreground">Shop is blocked · owner will be told</p>}
+              </Link>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Caption({ left, right }: { left: string; right: string }) {
+  return (
+    <div className="flex items-baseline justify-between px-1 text-xs font-semibold text-muted-foreground">
+      <h2>{left}</h2>
+      <span className="tabular">{right}</span>
     </div>
   );
 }
