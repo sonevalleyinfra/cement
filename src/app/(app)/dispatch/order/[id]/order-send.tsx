@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { firstMissing } from "@/lib/form-rules";
 import { isValidIndianMobile, normalizePhone } from "@/lib/phone-rules";
-import type { BoardOrder, SpareTruck } from "@/lib/send-goods";
+import type { BoardOrder } from "@/lib/send-goods";
 import { stepBags } from "@/lib/send-goods-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
@@ -36,15 +36,14 @@ const PICK = "flex min-h-14 w-full items-center justify-between gap-3 rounded-2x
 const PICKED = "ring-2 ring-primary";
 
 /** One order in three small steps: take from, the truck that carries it, bags. */
-export function OrderSend({ order, sources, spareTrucks }: { order: BoardOrder; sources: Source[]; spareTrucks: SpareTruck[] }) {
+export function OrderSend({ order, sources }: { order: BoardOrder; sources: Source[] }) {
   const router = useRouter();
   const submit = useSubmit();
   const [fromKey, setFromKey] = useState(sources[0]?.key ?? "");
   const from = sources.find((s) => s.key === fromKey) ?? null;
   const [bags, setBags] = useState(() => Math.min(order.left, sources[0]?.bags ?? 0));
-  // The truck that carries bags taken from a godown: one used before, or a new one typed in.
+  // The truck that carries bags taken from a godown: typed in (trucks are not fixed).
   const [carrier, setCarrier] = useState({ number: "", driverName: "", driverPhone: "" });
-  const [typing, setTyping] = useState(spareTrucks.length === 0);
   const { error, setError } = useFormError([fromKey, bags, carrier]);
 
   const most = Math.min(order.left, from?.bags ?? 0);
@@ -59,7 +58,7 @@ export function OrderSend({ order, sources, spareTrucks }: { order: BoardOrder; 
     [!from, "No stock of this cement"],
     [bags < 1, "Enter the bags"],
     [bags > most, `Only ${bagsText(most)} here`],
-    [!isValidVehicleNumber(normalizeVehicleNumber(truck.number)), "Pick the truck"],
+    [!isValidVehicleNumber(normalizeVehicleNumber(truck.number)), "Enter the truck number"],
     [!driverName.trim(), "Enter the driver name"],
     [!isValidIndianMobile(normalizePhone(driverPhone)), "Enter the driver mobile"],
   ]);
@@ -125,66 +124,25 @@ export function OrderSend({ order, sources, spareTrucks }: { order: BoardOrder; 
 
       {from?.kind === "godown" && (
         <Step n={2} title="Truck that carries it">
-          {spareTrucks.slice(0, 4).map((t) => {
-            const on = !typing && carrier.number === t.number;
-            return (
-              <button
-                key={t.number}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setTyping(false);
-                  setCarrier({ number: t.number, driverName: t.driverName, driverPhone: t.driverPhone });
-                }}
-                className={cn(PICK, on && PICKED)}
-              >
-                <span className="truncate text-base font-semibold">{t.number}</span>
-                <span className="truncate text-sm text-muted-foreground">{t.driverName}</span>
-              </button>
-            );
-          })}
-          {!typing ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTyping(true);
-                setCarrier({ number: "", driverName: "", driverPhone: "" });
-              }}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-foreground/25 text-sm font-semibold text-primary"
-            >
-              <Plus aria-hidden className="size-4" />
-              New truck
-            </button>
-          ) : (
-            <>
-              <Input
-                aria-label="Truck number"
-                placeholder="Truck number"
-                value={carrier.number}
-                onChange={(e) => setCarrier({ ...carrier, number: e.target.value.toUpperCase() })}
-              />
-              <Input aria-label="Driver name" placeholder="Driver name" value={carrier.driverName} onChange={(e) => setCarrier({ ...carrier, driverName: e.target.value })} />
-              <Input
-                aria-label="Driver mobile"
-                placeholder="Driver mobile"
-                inputMode="numeric"
-                value={carrier.driverPhone}
-                onChange={(e) => setCarrier({ ...carrier, driverPhone: e.target.value })}
-              />
-            </>
-          )}
-          {!typing && carrier.number && !isValidIndianMobile(normalizePhone(carrier.driverPhone)) && (
-            <>
-              <Input aria-label="Driver name" placeholder="Driver name" value={carrier.driverName} onChange={(e) => setCarrier({ ...carrier, driverName: e.target.value })} />
-              <Input
-                aria-label="Driver mobile"
-                placeholder="Driver mobile"
-                inputMode="numeric"
-                value={carrier.driverPhone}
-                onChange={(e) => setCarrier({ ...carrier, driverPhone: e.target.value })}
-              />
-            </>
-          )}
+          <Input
+            aria-label="Truck number"
+            placeholder="Truck number"
+            value={carrier.number}
+            onChange={(e) => setCarrier({ ...carrier, number: e.target.value.toUpperCase() })}
+            autoCapitalize="characters"
+            autoComplete="off"
+            maxLength={14}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Input aria-label="Driver name" placeholder="Driver name" value={carrier.driverName} onChange={(e) => setCarrier({ ...carrier, driverName: e.target.value })} />
+            <Input
+              aria-label="Driver mobile"
+              placeholder="Driver mobile"
+              inputMode="numeric"
+              value={carrier.driverPhone}
+              onChange={(e) => setCarrier({ ...carrier, driverPhone: e.target.value })}
+            />
+          </div>
         </Step>
       )}
 

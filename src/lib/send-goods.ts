@@ -39,20 +39,17 @@ export type BoardOrder = {
 };
 export type BoardGodown = { key: string; name: string; stock: Record<string, number> };
 /** A truck with no bags on it now: it can carry bags from the godown or take a load from another truck. */
-export type SpareTruck = { number: string; driverName: string; driverPhone: string };
-
 export type SendBoard = {
   trucks: BoardTruck[];
   orders: BoardOrder[];
   godowns: BoardGodown[];
-  spareTrucks: SpareTruck[];
   /** Orders still waiting for approval, by cement: shown greyed out, never sendable. */
   waiting: { id: string; productId: string; shop: string; bags: number }[];
 };
 
 /**
  * Server-only, read-only. Everything the Send goods screens show: loaded trucks first,
- * then the orders ready to send, the godowns and the trucks that are empty now.
+ * then the orders ready to send and the godowns.
  */
 export async function getSendBoard(): Promise<SendBoard> {
   const [rows, balances, allTrucks, places, catalogue] = await Promise.all([
@@ -140,9 +137,6 @@ export async function getSendBoard(): Promise<SendBoard> {
     trucks,
     orders: boardOrders,
     godowns,
-    spareTrucks: allTrucks
-      .filter((t) => t.active && t.bags <= 0)
-      .map((t) => ({ number: t.number, driverName: t.driverName, driverPhone: t.driverPhone })),
     waiting: rows
       .filter((r) => r.status === "placed")
       .map((r) => ({ id: r.id, productId: r.productId, shop: r.shop, bags: r.bags })),

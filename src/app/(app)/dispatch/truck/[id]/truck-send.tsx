@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { firstMissing } from "@/lib/form-rules";
 import { isValidIndianMobile, normalizePhone } from "@/lib/phone-rules";
-import type { BoardOrder, BoardTruck, SpareTruck } from "@/lib/send-goods";
+import type { BoardOrder, BoardTruck } from "@/lib/send-goods";
 import { autoPick, checkTruckSend, loadSummary, stepBags, truckSendLabel, type RestInput } from "@/lib/send-goods-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
@@ -37,7 +37,6 @@ export function TruckSend({
   orders,
   waiting,
   godowns,
-  spareTrucks,
   canPlaceOrder,
 }: {
   truck: BoardTruck;
@@ -46,7 +45,6 @@ export function TruckSend({
   /** Orders for this cement still waiting for approval: shown, never sendable. */
   waiting: { id: string; shop: string; bags: number }[];
   godowns: { key: string; name: string }[];
-  spareTrucks: SpareTruck[];
   canPlaceOrder: boolean;
 }) {
   const router = useRouter();
@@ -228,24 +226,6 @@ export function TruckSend({
           )}
           {rest === "truck" && (
             <div className="flex flex-col gap-2">
-              {spareTrucks.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {spareTrucks.slice(0, 6).map((t) => (
-                    <button
-                      key={t.number}
-                      type="button"
-                      aria-pressed={other.number === t.number}
-                      onClick={() => setOther({ number: t.number, driverName: t.driverName, driverPhone: t.driverPhone })}
-                      className={cn(
-                        "min-h-11 rounded-full bg-card px-3 text-sm font-medium ring-1 ring-foreground/10",
-                        other.number === t.number && "text-primary ring-2 ring-primary",
-                      )}
-                    >
-                      {[t.number, t.driverName].filter(Boolean).join(" · ")}
-                    </button>
-                  ))}
-                </div>
-              )}
               <Input
                 aria-label="Other truck number"
                 placeholder="Truck number"

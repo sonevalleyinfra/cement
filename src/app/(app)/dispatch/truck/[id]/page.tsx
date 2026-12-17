@@ -19,7 +19,6 @@ export default async function TruckSendPage({ params }: { params: Promise<{ id: 
       orders={ordersForTruck(truck.loads, board.orders)}
       waiting={board.waiting.filter((w) => onTruck.has(w.productId))}
       godowns={board.godowns.map((g) => ({ key: g.key, name: g.name }))}
-      spareTrucks={board.spareTrucks}
       canPlaceOrder={can(user.role, "placeOrder")}
     />
   );

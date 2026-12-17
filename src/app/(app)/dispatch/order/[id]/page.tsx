@@ -29,5 +29,5 @@ export default async function OrderSendPage({ params }: { params: Promise<{ id: 
       .filter((s) => s.bags > 0)
       .sort((a, b) => b.bags - a.bags),
   ];
-  return <OrderSend order={order} sources={sources} spareTrucks={board.spareTrucks} />;
+  return <OrderSend order={order} sources={sources} />;
 }
