@@ -12,7 +12,7 @@ import { requireRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { cleanTruckLabel } from "@/lib/vehicle-rules";
 import { bagsText } from "@/lib/words";
-import { BigBags, CementTag } from "./cement-tag";
+import { BigBags, CementTag } from "@/components/app/cement-tag";
 
 const CARD = "flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-foreground/5 transition-transform duration-150 ease-out active:scale-[0.99]";
 

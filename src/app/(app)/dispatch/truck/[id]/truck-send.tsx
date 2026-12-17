@@ -21,7 +21,7 @@ import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
 import { bagsText, shopsText } from "@/lib/words";
 import { sendTruck } from "../../actions";
-import { BigBags, CementTag } from "../../cement-tag";
+import { BigBags, CementTag } from "@/components/app/cement-tag";
 
 const STEP = 10;
 type RestKind = RestInput["kind"];

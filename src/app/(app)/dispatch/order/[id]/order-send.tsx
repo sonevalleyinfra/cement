@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { isValidVehicleNumber, normalizeVehicleNumber } from "@/lib/vehicle-rules";
 import { bagsText } from "@/lib/words";
 import { dispatchOrder } from "../../actions";
-import { BigBags, CementTag } from "../../cement-tag";
+import { BigBags, CementTag } from "@/components/app/cement-tag";
 
 const STEP = 10;
 
