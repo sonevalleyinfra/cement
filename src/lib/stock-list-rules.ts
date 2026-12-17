@@ -1,6 +1,6 @@
 /**
  * Stock screen rules as plain functions (no database, no request).
- * The screen has two tabs: what is in each godown, and what is on each truck.
+ * The screen has two tabs: what is on each truck (shown first), and what is in each godown.
  */
 
 /** Bags of one cement at one place, as the stock ledger adds them up. */
@@ -9,12 +9,12 @@ export type CementLook = { label: string; tone: number };
 export type StockItem = { productId: string; label: string; tone: number; bags: number };
 export type GodownList = { key: string; name: string; bags: number; items: StockItem[] };
 
-export const STOCK_TABS = ["godown", "trucks"] as const;
+export const STOCK_TABS = ["trucks", "godown"] as const;
 export type StockTab = (typeof STOCK_TABS)[number];
 
-/** The tab named in the address; anything else opens the godown tab. */
+/** The tab named in the address; anything else opens the trucks tab (stock on trucks comes first). */
 export function stockTab(text: unknown): StockTab {
-  return text === "trucks" ? "trucks" : "godown";
+  return text === "godown" ? "godown" : "trucks";
 }
 
 /** Total bags in godowns and on trucks. Minus or broken numbers count as nothing. */

@@ -20,7 +20,7 @@ const TAB = "flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl
 const ACTION =
   "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary/10 px-3 text-sm font-semibold text-primary ring-1 ring-primary/20 transition-transform active:scale-[0.98]";
 
-/** Stock in two tabs: what is in the godown, and what is on each truck. */
+/** Stock in two tabs: what is on each truck (opens first), and what is in the godown. */
 export default async function StockPage({ searchParams }: { searchParams?: Promise<{ tab?: string }> }) {
   const { user } = await requireRole(...rolesFor("viewStock"));
   const sp = searchParams ? await searchParams : {};
@@ -43,13 +43,13 @@ export default async function StockPage({ searchParams }: { searchParams?: Promi
       <PageHeader title="Stock" back={backFor(user.role, "/stock")} />
 
       <nav aria-label="Where the stock is" className="flex gap-1 rounded-2xl bg-muted p-1">
-        <Link href="/stock" aria-current={tab === "godown" ? "page" : undefined} className={cn(TAB, tab === "godown" ? "bg-card shadow-sm" : "text-muted-foreground")}>
-          <Building2 aria-hidden className="size-4" />
-          {`Godown · ${formatCount(totals.godown)}`}
-        </Link>
-        <Link href="/stock?tab=trucks" aria-current={tab === "trucks" ? "page" : undefined} className={cn(TAB, tab === "trucks" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <Link href="/stock" aria-current={tab === "trucks" ? "page" : undefined} className={cn(TAB, tab === "trucks" ? "bg-card shadow-sm" : "text-muted-foreground")}>
           <Truck aria-hidden className="size-4" />
           {`Trucks · ${formatCount(totals.trucks)}`}
+        </Link>
+        <Link href="/stock?tab=godown" aria-current={tab === "godown" ? "page" : undefined} className={cn(TAB, tab === "godown" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+          <Building2 aria-hidden className="size-4" />
+          {`Godown · ${formatCount(totals.godown)}`}
         </Link>
       </nav>
 

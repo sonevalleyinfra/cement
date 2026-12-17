@@ -8,11 +8,11 @@ const look = new Map([
 ]);
 
 describe("stockTab", () => {
-  it("opens the godown tab unless trucks is asked for", () => {
-    expect(stockTab("trucks")).toBe("trucks");
+  it("opens the trucks tab unless godown is asked for", () => {
     expect(stockTab("godown")).toBe("godown");
-    expect(stockTab(undefined)).toBe("godown");
-    expect(stockTab("x")).toBe("godown");
+    expect(stockTab("trucks")).toBe("trucks");
+    expect(stockTab(undefined)).toBe("trucks");
+    expect(stockTab("x")).toBe("trucks");
   });
 });
 
