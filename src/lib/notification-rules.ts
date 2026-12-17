@@ -135,7 +135,7 @@ const MESSAGES: Record<NotificationEvent, (what: string, bags: number) => { titl
   rate_edited: (w) => ({ title: "Rate changed", body: `${w}.` }),
   approved: (w) => ({ title: "Order approved", body: `${w} approved.` }),
   rejected: (w) => ({ title: "Order rejected", body: `${w} rejected.` }),
-  dispatched: (w, bags) => ({ title: "Order dispatched", body: `${w} ${isAre(bags)} on the way.` }),
+  dispatched: (w, bags) => ({ title: "Order sent", body: `${w} ${isAre(bags)} on the way.` }),
   cancelled: (w) => ({ title: "Order cancelled", body: `${w} cancelled.` }),
 };
 

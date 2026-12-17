@@ -66,8 +66,8 @@ describe("moreGroups", () => {
     expect(hrefs("sales")).not.toContain("/reports/books");
   });
   it("drops empty groups and lists every screen the role may open", () => {
-    expect(titles("retailer")).toEqual(["Orders and shops", "Money", "Account"]);
-    expect(hrefs("retailer")).toEqual(["/orders", "/ledger", "/account"]);
+    expect(titles("retailer")).toEqual(["Account"]);
+    expect(hrefs("retailer")).toEqual(["/account"]);
 
     expect(titles("accounts")).toEqual(["Orders and shops", "Money", "Goods", "Records", "Account"]);
     expect(hrefs("accounts")).toContain("/receipts");

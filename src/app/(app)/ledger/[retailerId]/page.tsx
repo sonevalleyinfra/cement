@@ -99,7 +99,7 @@ export default async function RetailerLedgerPage({
     <div className="flex flex-col gap-4">
       <PageHeader
         title={retailer.name}
-        back={staff ? "/ledger" : undefined}
+        back={staff ? "/ledger" : "/dashboard"}
         action={isRetailerOnly(user.role) && <TextLink href="/receipts">Payments</TextLink>}
       />
 

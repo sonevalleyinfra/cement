@@ -10,6 +10,7 @@ import {
   orderAmountSummary, orderCardActions,
   canPlaceOrder,
   canSeePrice,
+  showsDeliveryPlace,
   isBagsInRange,
   isRetailerOnly,
   orderListScope,
@@ -231,7 +232,8 @@ describe("historyStepLabel", () => {
     // Old rows from before the simpler flow still read well.
     expect(historyStepLabel({ toStatus: "rate_filled", reason: "" })).toBe("Rate filled");
     // A second partial load keeps the status but is a real step, not a rate edit.
-    expect(historyStepLabel({ toStatus: "partly_dispatched", reason: "40 bags in KA01AB1234" })).toBe("Partly dispatched");
+    expect(historyStepLabel({ toStatus: "partly_dispatched", reason: "40 bags in KA01AB1234" })).toBe("Partly sent");
+    expect(historyStepLabel({ toStatus: "dispatched", reason: "" })).toBe("Sent");
   });
 });
 
@@ -375,5 +377,18 @@ describe("orderCardActions", () => {
       canFillRate: true,
       canAlsoApprove: true,
     });
+  });
+});
+
+describe("showsDeliveryPlace", () => {
+  it("always shows staff where the goods go", () => {
+    for (const role of ["admin", "sales", "accounts", "logistics"]) {
+      expect(showsDeliveryPlace(role, "shop")).toBe(true);
+      expect(showsDeliveryPlace(role, "site")).toBe(true);
+    }
+  });
+  it("shows a shop owner the place only when it is a site, not their own shop", () => {
+    expect(showsDeliveryPlace("retailer", "shop")).toBe(false);
+    expect(showsDeliveryPlace("retailer", "site")).toBe(true);
   });
 });

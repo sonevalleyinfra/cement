@@ -29,6 +29,14 @@ export function canSeePrice(role: string | null | undefined): boolean {
 }
 
 /** Sales, retailers and admin may place orders. */
+/**
+ * Whether the order screen shows where the goods go. Staff always see it. A shop owner knows their
+ * own shop's address, so they see it only when the order goes to a site.
+ */
+export function showsDeliveryPlace(role: string | null | undefined, deliverTo: string): boolean {
+  return !isRetailerOnly(role) || deliverTo === "site";
+}
+
 export function canPlaceOrder(role: string | null | undefined): boolean {
   return hasAnyRole(role, ["sales", "retailer"]);
 }
@@ -180,13 +188,16 @@ export function historyRateLine(
 /**
  * The step name shown in an order's history. A rate fill or change keeps the status (for example
  * "approved" to "approved"), so it shows as "Rate filled" / "Rate edited". Other rows show their
- * new status ("partly_dispatched" = "Partly dispatched").
+ * new status ("partly_dispatched" = "Partly sent").
  */
 export function historyStepLabel(event: { toStatus: string; reason: string; reasonCode?: string | null }): string {
   const rate = rateEventLabel(event.reason);
   if (rate) return rate;
   // Not "Approved" / "Partly dispatched": the order was not decided again, bags came back.
   if (isReversalEvent(event)) return "Bags returned";
+  // The same words as the status tag: "Sent", never "Dispatched".
+  if (event.toStatus === "dispatched") return "Sent";
+  if (event.toStatus === "partly_dispatched") return "Partly sent";
   const words = event.toStatus.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -231,7 +231,7 @@ describe("orderRowTag", () => {
   const nobody = { canFillRate: false, canApprove: false, canDispatch: false };
 
   it.each([
-    ["placed", null, "No rate yet", "placed"],
+    ["placed", null, "Waiting for rate", "placed"],
     ["placed", 35000, "Waiting", "placed"],
     ["approved", 35000, "Approved", "approved"],
     ["partly_dispatched", 35000, "Partly sent", "partly_dispatched"],
@@ -247,7 +247,7 @@ describe("orderRowTag", () => {
     expect(orderRowTag("placed", 35000, { ...nobody, canApprove: true }).label).toBe("To approve");
     expect(orderRowTag("approved", 35000, { ...nobody, canDispatch: true }).label).toBe("To send");
     // A job that is not this order's next step changes nothing.
-    expect(orderRowTag("placed", null, { ...nobody, canApprove: true }).label).toBe("No rate yet");
+    expect(orderRowTag("placed", null, { ...nobody, canApprove: true }).label).toBe("Waiting for rate");
     expect(orderRowTag("dispatched", 35000, { canFillRate: true, canApprove: true, canDispatch: true }).label).toBe("Sent");
   });
 

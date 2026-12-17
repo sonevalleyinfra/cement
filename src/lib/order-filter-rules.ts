@@ -178,7 +178,7 @@ export function orderRowTag(
   if (!isOrderStatus(status)) return { label: status, tone: "cancelled" };
   switch (status) {
     case "placed":
-      if (ratePaise === null) return { label: viewer.canFillRate ? "Add rate" : "No rate yet", tone: "placed" };
+      if (ratePaise === null) return { label: viewer.canFillRate ? "Add rate" : "Waiting for rate", tone: "placed" };
       return { label: viewer.canApprove ? "To approve" : "Waiting", tone: "placed" };
     case "approved":
       return { label: viewer.canDispatch ? "To send" : "Approved", tone: "approved" };

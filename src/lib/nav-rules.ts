@@ -5,7 +5,7 @@
  */
 import type { NavItem } from "@/components/app/bottom-nav";
 import { can, type Action } from "./permissions";
-import { hasAnyRole, hasRole, isAdmin, type Role } from "./roles";
+import { hasAnyRole, hasRole, isAdmin, isRetailerOnly, type Role } from "./roles";
 
 export function navFor(): NavItem[] {
   return [
@@ -84,10 +84,13 @@ const MORE_GROUPS: MoreGroup[] = [
 
 /** The More screen's groups with only the rows this role may see; empty groups are dropped. */
 export function moreGroups(role: string | null | undefined): MoreGroup[] {
+  // A shop owner has "My orders" and "My account" on Home, so More does not repeat them.
+  const onHome = isRetailerOnly(role) ? homeScreens(role) : [];
   return MORE_GROUPS.map((g) => ({
     title: g.title,
     rows: g.rows.filter(
       (r) =>
+        !onHome.includes(r.href) &&
         (!r.permission || can(role, r.permission)) &&
         (!r.roles || hasAnyRole(role, r.roles)) &&
         (!r.adminOnly || isAdmin(role)),
