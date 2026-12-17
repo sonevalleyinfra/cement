@@ -145,6 +145,39 @@ export function filterOverdue(rows: readonly OverdueRow[], f: { minDays: MinDays
   );
 }
 
+/**
+ * The Shop dues list: every shop that owes, biggest dues first (then name), switched-off shops last.
+ * `repId` keeps one salesperson's shops, `lateOnly` keeps shops with something past its due date,
+ * `search` matches the shop's name or place.
+ */
+export function duesList(
+  rows: readonly OverdueRow[],
+  f: { repId?: string | null; lateOnly?: boolean; search?: string } = {},
+): OverdueRow[] {
+  const q = (f.search ?? "").trim().toLowerCase();
+  return rows
+    .filter(
+      (r) =>
+        r.duePaise > 0 &&
+        (!f.repId || r.salesRepId === f.repId) &&
+        (!f.lateOnly || r.overduePaise > 0) &&
+        (!q || `${r.name} ${r.place}`.toLowerCase().includes(q)),
+    )
+    .sort((a, b) => offLast(a, b) || b.duePaise - a.duePaise || a.name.localeCompare(b.name));
+}
+
+/** The top of the Shop dues list: what is owed in all, by how many shops, and how much of it is late. */
+export function duesSummary(rows: readonly OverdueRow[]): { duePaise: number; shops: number; latePaise: number } {
+  return {
+    duePaise: rows.reduce((n, r) => n + r.duePaise, 0),
+    shops: rows.length,
+    latePaise: rows.reduce((n, r) => n + r.overduePaise, 0),
+  };
+}
+
+/** Search shows up only when the list is long enough to need it. */
+export const DUES_SEARCH_FROM = 10;
+
 /** "₹18,40,000 overdue · 23 shops". */
 export function overdueSummary(rows: readonly OverdueRow[]): { overduePaise: number; shops: number } {
   return { overduePaise: rows.reduce((n, r) => n + r.overduePaise, 0), shops: rows.length };
