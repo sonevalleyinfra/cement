@@ -57,7 +57,6 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
   const busy = known ? loadedTruckError(known.number, known.bags) : null;
   const driverOk = Boolean(truck.driverName.trim()) && isValidIndianMobile(normalizePhone(truck.driverPhone));
   const showDriverBoxes = isValidVehicleNumber(number) && (editDriver || !known || !driverOk);
-  const spare = trucks.filter((t) => t.bags === 0).slice(0, 4);
 
   const items = lines.map((l) => ({
     cement: cements.find((c) => c.id === l.productId) ?? null,
@@ -167,15 +166,6 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
 
       <section className={CARD}>
         <h2 className={CAPTION}>1 · Truck</h2>
-        {spare.length > 0 && !truck.number && (
-          <div className="flex flex-wrap gap-2">
-            {spare.map((t) => (
-              <button key={t.number} type="button" onClick={() => typeNumber(t.number)} className={CHIP}>
-                {t.number}
-              </button>
-            ))}
-          </div>
-        )}
         <Input
           aria-label="Truck number"
           placeholder="Truck number"
