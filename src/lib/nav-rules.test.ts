@@ -10,14 +10,14 @@ describe("navFor", () => {
 describe("homeScreens", () => {
   it("lists what each role opens straight from Home", () => {
     expect(homeScreens("sales")).toEqual(["/orders", "/ledger"]);
-    expect(homeScreens("accounts")).toEqual(["/orders", "/receipts", "/trucks"]);
+    expect(homeScreens("accounts")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger", "/trucks"]);
     expect(homeScreens("logistics")).toEqual(["/orders", "/stock", "/trucks"]);
     expect(homeScreens("retailer")).toEqual(["/orders", "/ledger"]);
     expect(homeScreens("admin")).toEqual(["/orders", "/retailers", "/trucks"]);
     expect(homeScreens(null)).toEqual(["/orders"]);
   });
   it("joins the lists of a person with several roles", () => {
-    expect(homeScreens("accounts,logistics")).toEqual(["/orders", "/receipts", "/trucks", "/stock"]);
+    expect(homeScreens("accounts,logistics")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger", "/trucks", "/stock"]);
   });
 });
 
@@ -26,6 +26,9 @@ describe("backFor", () => {
     expect(backFor("sales", "/orders")).toBe("/dashboard");
     expect(backFor("sales", "/ledger")).toBe("/dashboard");
     expect(backFor("accounts", "/receipts")).toBe("/dashboard");
+    expect(backFor("accounts", "/approvals")).toBe("/dashboard");
+    expect(backFor("accounts", "/wallet")).toBe("/dashboard");
+    expect(backFor("sales", "/wallet")).toBe("/more");
     expect(backFor("logistics", "/stock")).toBe("/dashboard");
     expect(backFor("retailer", "/ledger")).toBe("/dashboard");
   });

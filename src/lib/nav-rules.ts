@@ -22,7 +22,7 @@ export function homeScreens(role: string | null | undefined): string[] {
   const screens = new Set<string>(["/orders"]);
   if (isAdmin(role)) for (const s of ["/retailers", "/trucks"]) screens.add(s);
   if (hasRole(role, "sales")) screens.add("/ledger");
-  if (hasRole(role, "accounts")) for (const s of ["/receipts", "/trucks"]) screens.add(s);
+  if (hasRole(role, "accounts")) for (const s of ["/approvals", "/receipts", "/wallet", "/ledger", "/trucks"]) screens.add(s);
   if (hasRole(role, "logistics")) for (const s of ["/stock", "/trucks"]) screens.add(s);
   if (hasRole(role, "retailer")) screens.add("/ledger");
   return [...screens];

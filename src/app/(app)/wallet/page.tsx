@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { receipts, retailers, user as userTable, walletMovements } from "@/db/schema";
+import { formatDayMonth } from "@/lib/datetime";
+import { backFor } from "@/lib/nav-rules";
 import { can, rolesFor } from "@/lib/permissions";
 import { requireRole } from "@/lib/session";
 import { heldCashByRetailer, pendingRequestIds, walletBalance, type HeldByRetailer } from "@/lib/wallet-rules";
@@ -37,7 +39,7 @@ export default async function WalletPage() {
   const mine = { balancePaise: b.balancePaise, pendingPaise: b.pendingPaise, availablePaise: b.availablePaise };
 
   const holders: { id: string; name: string; balancePaise: number; pendingPaise: number; byRetailer: HeldByRetailer[] }[] = [];
-  const requests: { id: string; collector: string; amountPaise: number; own: boolean; note?: string; fromRetailers?: HeldByRetailer[] }[] = [];
+  const requests: { id: string; collector: string; amountPaise: number; own: boolean; day: string; note?: string; fromRetailers?: HeldByRetailer[] }[] = [];
   if (isAccounts) {
     const receiptIds = [...new Set(all.map((m) => m.receiptId).filter((x): x is string => x !== null))];
     const [people, receiptRetailers] = await Promise.all([
@@ -72,6 +74,7 @@ export default async function WalletPage() {
           collector: nameOf.get(id) ?? "Unknown",
           amountPaise: r.amountPaise,
           own: id === user.id,
+          day: formatDayMonth(r.createdAt),
           note: r.note || undefined,
           fromRetailers: byRetailer.length > 0 ? byRetailer : undefined,
         });
@@ -79,5 +82,14 @@ export default async function WalletPage() {
     }
     holders.sort((a, b) => b.balancePaise - a.balancePaise);
   }
-  return <WalletView mine={mine} holders={holders} requests={requests} collections={collections} isAccounts={isAccounts} />;
+  return (
+    <WalletView
+      mine={mine}
+      holders={holders}
+      requests={requests}
+      collections={collections}
+      isAccounts={isAccounts}
+      back={backFor(user.role, "/wallet")}
+    />
+  );
 }

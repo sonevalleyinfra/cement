@@ -234,3 +234,54 @@ export function heldCashByRetailer(
 
   return [...byRetailer.values()].sort((a, b) => b.amountPaise - a.amountPaise);
 }
+
+/* ---------- Cash from staff screen (accounts) ---------- */
+
+/** "From Yadav Enterprises", "From Gupta Stores, Kumar Cement", or "From 3 shops" when the names would not fit. */
+export function fromShopsText(shops: readonly Pick<HeldByRetailer, "retailerName">[]): string {
+  if (shops.length === 0) return "";
+  if (shops.length > 2) return `From ${shops.length} shops`;
+  return `From ${shops.map((s) => s.retailerName).join(", ")}`;
+}
+
+/** "1 shop", "2 shops". */
+export function shopCountText(count: number): string {
+  return count === 1 ? "1 shop" : `${count} shops`;
+}
+
+/** Cash a staff member still carries and has not asked to hand over yet (never below zero). */
+export function stillHeldPaise(h: { balancePaise: number; pendingPaise: number }): number {
+  return Math.max(0, h.balancePaise - h.pendingPaise);
+}
+
+/** The two totals on the screen: cash waiting for accounts, and cash still out with staff. */
+export function cashFromStaffSummary(
+  holders: readonly { balancePaise: number; pendingPaise: number }[],
+  requests: readonly { amountPaise: number }[],
+): { toReceiveCount: number; toReceivePaise: number; withStaffPaise: number } {
+  return {
+    toReceiveCount: requests.length,
+    toReceivePaise: requests.reduce((sum, r) => sum + r.amountPaise, 0),
+    withStaffPaise: holders.reduce((sum, h) => sum + stillHeldPaise(h), 0),
+  };
+}
+
+export type NotReceivedPlan =
+  | { ok: true; answer: HandoverAnswer; /** What the save button says. */ label: string }
+  | { ok: false; hint: string };
+
+/**
+ * The "Not received" sheet: accounts say how much of the handover really reached them.
+ * Nothing (0) rejects the handover and needs a reason; a part confirms that part and the rest
+ * stays with the staff member; the full amount is not for this sheet ("Received" does that).
+ * `receivedPaise` null = the amount typed is not a number.
+ */
+export function planNotReceived(receivedPaise: number | null, reason: string, requestedPaise: number): NotReceivedPlan {
+  if (receivedPaise === null || receivedPaise < 0) return { ok: false, hint: "Enter the amount you got" };
+  if (receivedPaise > requestedPaise) return { ok: false, hint: "That is more than the handover" };
+  if (receivedPaise === 0) {
+    if (reason.trim() === "") return { ok: false, hint: "Enter a reason" };
+    return { ok: true, answer: { action: "reject", reason }, label: "Not received" };
+  }
+  return { ok: true, answer: { action: "confirm", amountPaise: receivedPaise }, label: "Save part received" };
+}

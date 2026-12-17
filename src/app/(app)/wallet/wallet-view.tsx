@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { ChevronDown } from "lucide-react";
 import { ConfirmStep } from "@/components/app/confirm-step";
 import { FormHint } from "@/components/app/form-hint";
 import { ListCard } from "@/components/app/list-card";
@@ -12,18 +13,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { firstMissing } from "@/lib/form-rules";
 import { formatINR, parseRupeesToPaise } from "@/lib/money";
+import { stagger } from "@/lib/motion";
 import { MAX_REASON } from "@/lib/receipt-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
+import { cashFromStaffSummary, fromShopsText, planNotReceived, shopCountText, stillHeldPaise } from "@/lib/wallet-rules";
 import { answerHandover, requestHandover } from "./actions";
 
 type Mine = { balancePaise: number; pendingPaise: number; availablePaise: number };
 type HeldRetailer = { retailerId: string | null; retailerName: string; amountPaise: number; receiptCount: number };
 type Holder = { id: string; name: string; balancePaise: number; pendingPaise: number; byRetailer: HeldRetailer[] };
-type Request = { id: string; collector: string; amountPaise: number; own: boolean; note?: string; fromRetailers?: HeldRetailer[] };
+type Request = { id: string; collector: string; amountPaise: number; own: boolean; day: string; note?: string; fromRetailers?: HeldRetailer[] };
 type Collection = { id: string; receiptNo: number; amountPaise: number; retailerName: string; createdAt: Date };
 
 const rupees = (paise: number) => (paise / 100).toFixed(2);
+const money = (paise: number) => formatINR(paise, { hidePaise: true });
 
 export function WalletView({
   mine,
@@ -31,12 +35,15 @@ export function WalletView({
   requests,
   collections = [],
   isAccounts,
+  back = "/more",
 }: {
   mine: Mine;
   holders: Holder[];
   requests: Request[];
   collections?: Collection[];
   isAccounts: boolean;
+  /** Where the back arrow goes: Home for a role that opens this from Home. */
+  back?: string;
 }) {
   const router = useRouter();
   const [handOpen, setHandOpen] = useState(false);
@@ -44,21 +51,22 @@ export function WalletView({
   const [recipientName, setRecipientName] = useState("");
   // The handover request accounts are answering (null = sheet closed).
   const [answering, setAnswering] = useState<Request | null>(null);
-  const [received, setReceived] = useState("");
+  const [received, setReceived] = useState("0");
   const [reason, setReason] = useState("");
   // Handing cash over asks "are you sure?" first (confirming = that question is on screen).
   const [confirming, setConfirming] = useState(false);
-  // Rejecting a handover asks "are you sure?" first too.
-  const [rejecting, setRejecting] = useState(false);
   const { error, setError, clearError } = useFormError([handOpen, amount, recipientName, answering?.id, received, reason]);
   const [pending, start] = useTransition();
   const handover = useSubmit();
 
   const handoverPaise = parseRupeesToPaise(amount);
   const handoverHint = firstMissing([[handoverPaise === null || handoverPaise <= 0, "Enter the amount"]]);
-  const receivedPaise = parseRupeesToPaise(received);
-  const receivedHint = firstMissing([[receivedPaise === null || receivedPaise <= 0, "Enter the amount received"]]);
-  const rejectHint = firstMissing([[reason.trim() === "", "Enter a reason to reject"]]);
+  // The "Not received" sheet: how much really came (0 = none), and why.
+  const notReceived = planNotReceived(received.trim() === "" ? 0 : parseRupeesToPaise(received), reason, answering?.amountPaise ?? 0);
+  const summary = cashFromStaffSummary(holders, requests);
+  const stillHolding = holders.filter((h) => stillHeldPaise(h) > 0);
+  // Accounts only see their own cash card when they hold cash themselves.
+  const showMine = !isAccounts || mine.balancePaise > 0 || mine.pendingPaise > 0;
 
   function handOver() {
     if (handoverPaise === null || handoverPaise <= 0) return;
@@ -82,15 +90,23 @@ export function WalletView({
     );
   }
 
-  function answer(action: "confirm" | "reject") {
-    if (!answering) return;
+  /** "Received" on the card: the full amount, in one tap. */
+  function receiveAll(r: Request) {
     clearError();
     start(async () => {
-      const res = await answerHandover(
-        answering.id,
-        action === "confirm" ? { action, amountPaise: receivedPaise ?? 0 } : { action, reason },
-      );
-      setRejecting(false);
+      const res = await answerHandover(r.id, { action: "confirm", amountPaise: r.amountPaise });
+      if (res.ok) clearError();
+      else setError(res.error);
+      router.refresh();
+    });
+  }
+
+  /** The "Not received" sheet: nothing came (with a reason), or only a part did. */
+  function saveNotReceived() {
+    if (!answering || !notReceived.ok) return;
+    clearError();
+    start(async () => {
+      const res = await answerHandover(answering.id, notReceived.answer);
       if (res.ok) {
         clearError();
         setAnswering(null);
@@ -101,7 +117,8 @@ export function WalletView({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Cash" back="/more" />
+      <PageHeader title={isAccounts ? "Cash from staff" : "Cash"} back={back} />
+      {showMine && (
       <ListCard
         index={0}
         title="My cash held"
@@ -129,8 +146,9 @@ export function WalletView({
           </>
         }
       />
+      )}
 
-      {collections && collections.length > 0 && (
+      {showMine && collections && collections.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-foreground">Cash Collections by Shop</h3>
@@ -154,100 +172,87 @@ export function WalletView({
 
       {isAccounts && (
         <>
-          <h2 className="text-lg font-bold">To confirm</h2>
-          {requests.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing waiting.</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
+          {requests.length > 0 && (
+            <section className="flex flex-col gap-3" aria-label="Cash to receive">
+              <h2 className="tabular px-1 text-sm font-semibold text-amber-700">
+                To receive · {summary.toReceiveCount} · {money(summary.toReceivePaise)}
+              </h2>
               {requests.map((r, i) => (
-                <li key={r.id}>
-                  <ListCard
-                    index={i}
-                    title={r.collector}
-                    top={
-                      r.note || (r.fromRetailers && r.fromRetailers.length > 0) ? (
-                        <div className="flex flex-col gap-0.5">
-                          {r.note && <span className="text-xs text-primary font-semibold">{r.note}</span>}
-                          {r.fromRetailers && r.fromRetailers.length > 0 && (
-                            <span className="text-xs text-muted-foreground">
-                              From: {r.fromRetailers.map((b) => `${b.retailerName} (${formatINR(b.amountPaise, { hidePaise: true })})`).join(", ")}
-                            </span>
-                          )}
-                        </div>
-                      ) : undefined
-                    }
-                    bottom={
-                      <>
-                        <span className="tabular text-lg font-bold">{formatINR(r.amountPaise, { hidePaise: true })}</span>
-                        {r.own ? (
-                          <span className="text-xs text-muted-foreground">Another person confirms yours</span>
-                        ) : (
-                          <Button
-                            disabled={pending}
-                            onClick={() => {
-                              clearError();
-                              setReceived(rupees(r.amountPaise));
-                              setReason("");
-                              setRejecting(false);
-                              setAnswering(r);
-                            }}
-                          >
-                            Confirm
-                          </Button>
-                        )}
-                      </>
-                    }
-                  />
-                </li>
+                <div
+                  key={r.id}
+                  className="animate-in-up flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6"
+                  style={stagger(i)}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-base font-semibold">{r.collector}</span>
+                    <span className="tabular shrink-0 text-lg font-bold">{money(r.amountPaise)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+                    <span className="min-w-0">{fromShopsText(r.fromRetailers ?? [])}</span>
+                    <span className="shrink-0">{r.day}</span>
+                  </div>
+                  {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
+                  {r.own ? (
+                    <p className="text-sm text-muted-foreground">Another person receives yours</p>
+                  ) : (
+                    <div className="mt-1 grid grid-cols-2 gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => {
+                          clearError();
+                          setReceived("0");
+                          setReason("");
+                          setAnswering(r);
+                        }}
+                      >
+                        Not received
+                      </Button>
+                      <Button disabled={pending} onClick={() => receiveAll(r)}>
+                        Received
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ))}
-            </ul>
+              {error && answering === null && !handOpen && <p className="text-sm text-destructive" role="alert">{error}</p>}
+            </section>
           )}
-          <h2 className="text-lg font-bold">Cash held by staff</h2>
-          {holders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No cash held.</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {holders.map((h, i) => (
-                <li key={h.id}>
-                  <ListCard
-                    index={i}
-                    title={h.name}
-                    bottom={
-                      <div className="flex w-full flex-col gap-2">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="tabular text-lg font-bold">{formatINR(h.balancePaise, { hidePaise: true })}</span>
-                          {h.pendingPaise > 0 && (
-                            <span className="text-xs text-muted-foreground">{formatINR(h.pendingPaise, { hidePaise: true })} to confirm</span>
-                          )}
-                        </div>
-                        {h.byRetailer.length > 0 && (
-                          <div className="border-t border-border/50 pt-2">
-                            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                              Collected from
-                            </div>
-                            <ul className="flex flex-col gap-1">
-                              {h.byRetailer.map((b) => (
-                                <li key={b.retailerId ?? b.retailerName} className="flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-medium text-foreground">
-                                    {b.retailerName}
-                                    {b.receiptCount > 1 && (
-                                      <span className="ml-1 font-normal text-muted-foreground">({b.receiptCount})</span>
-                                    )}
-                                  </span>
-                                  <span className="tabular font-semibold text-foreground">
-                                    {formatINR(b.amountPaise, { hidePaise: true })}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
+          {stillHolding.length > 0 && (
+            <section className="flex flex-col gap-3" aria-label="Cash still with staff">
+              <h2 className="tabular px-1 text-sm font-semibold text-muted-foreground">
+                Still with staff · {money(summary.withStaffPaise)}
+              </h2>
+              <ul className="animate-in-up divide-y divide-foreground/6 overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-foreground/6">
+                {stillHolding.map((h) => (
+                  <li key={h.id}>
+                    <details className="group">
+                      <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate text-base font-semibold">{h.name}</span>
+                          <span className="text-xs font-medium text-muted-foreground">{shopCountText(h.byRetailer.length)}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <span className="tabular text-lg font-bold">{money(stillHeldPaise(h))}</span>
+                          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                        </span>
+                      </summary>
+                      <ul className="flex flex-col gap-1 px-4 pb-3">
+                        {h.byRetailer.map((b) => (
+                          <li key={b.retailerId ?? b.retailerName} className="flex items-center justify-between gap-2 text-sm">
+                            <span className="min-w-0 text-muted-foreground">{b.retailerName}</span>
+                            <span className="tabular font-semibold">{money(b.amountPaise)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {requests.length === 0 && stillHolding.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted-foreground">No cash with staff</p>
           )}
         </>
       )}
@@ -293,52 +298,33 @@ export function WalletView({
         </div>
       </Sheet>
 
-      <Sheet open={answering !== null} onOpenChange={(o) => !o && setAnswering(null)} title={answering?.collector ?? ""}>
+      <Sheet open={answering !== null} onOpenChange={(o) => !o && setAnswering(null)} title="Not received">
         <div className="flex flex-col gap-3">
           {answering && (
             <p className="text-sm text-muted-foreground">
-              <span className="tabular">{formatINR(answering.amountPaise)}</span> handed over
+              {answering.collector} is handing over <span className="tabular">{money(answering.amountPaise)}</span>
             </p>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="received">Received (₹)</Label>
+            <Label htmlFor="received">How much did you get? (₹)</Label>
             <Input id="received" inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reject-reason">Reason for rejecting</Label>
+            <Label htmlFor="reject-reason">Reason</Label>
             <Input id="reject-reason" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
-          {rejecting && answering && rejectHint === null ? (
-            <ConfirmStep
-              question={`Reject ${formatINR(answering.amountPaise)} from ${answering.collector}?`}
-              confirmLabel="Reject"
-              destructive
-              pending={pending}
-              onBack={() => setRejecting(false)}
-              onConfirm={() => answer("reject")}
-            />
-          ) : (
-            <div>
-              <FormHint>{receivedHint}</FormHint>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  className="w-full"
-                  variant="outline"
-                  disabled={pending || rejectHint !== null}
-                  onClick={() => {
-                    clearError();
-                    setRejecting(true);
-                  }}
-                >
-                  Reject
-                </Button>
-                <Button className="w-full" disabled={pending || receivedHint !== null} onClick={() => answer("confirm")}>
-                  Confirm
-                </Button>
-              </div>
-            </div>
-          )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+          <div>
+            <FormHint>{notReceived.ok ? null : notReceived.hint}</FormHint>
+            <Button
+              className="w-full"
+              variant={notReceived.ok && notReceived.answer.action === "confirm" ? "default" : "destructive"}
+              disabled={pending || !notReceived.ok}
+              onClick={saveNotReceived}
+            >
+              {pending ? "Saving…" : notReceived.ok ? notReceived.label : "Not received"}
+            </Button>
+          </div>
         </div>
       </Sheet>
     </div>

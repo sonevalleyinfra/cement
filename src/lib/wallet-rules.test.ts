@@ -180,3 +180,57 @@ describe("heldCashByRetailer", () => {
     expect(heldCashByRetailer(timeline, shops)).toEqual([]);
   });
 });
+
+import { cashFromStaffSummary, fromShopsText, planNotReceived, shopCountText, stillHeldPaise } from "./wallet-rules";
+
+describe("cash from staff screen", () => {
+  it("names up to two shops, then counts them", () => {
+    expect(fromShopsText([])).toBe("");
+    expect(fromShopsText([{ retailerName: "Yadav Enterprises" }])).toBe("From Yadav Enterprises");
+    expect(fromShopsText([{ retailerName: "Gupta" }, { retailerName: "Kumar" }])).toBe("From Gupta, Kumar");
+    expect(fromShopsText([{ retailerName: "A" }, { retailerName: "B" }, { retailerName: "C" }])).toBe("From 3 shops");
+  });
+  it("counts shops in words", () => {
+    expect(shopCountText(1)).toBe("1 shop");
+    expect(shopCountText(2)).toBe("2 shops");
+  });
+  it("cash still held leaves out what is already being handed over", () => {
+    expect(stillHeldPaise({ balancePaise: 9_000_00, pendingPaise: 0 })).toBe(9_000_00);
+    expect(stillHeldPaise({ balancePaise: 5_000_00, pendingPaise: 5_000_00 })).toBe(0);
+    expect(stillHeldPaise({ balancePaise: 1_000_00, pendingPaise: 2_000_00 })).toBe(0);
+  });
+  it("adds up cash to receive and cash still with staff", () => {
+    expect(
+      cashFromStaffSummary(
+        [
+          { balancePaise: 9_000_00, pendingPaise: 0 },
+          { balancePaise: 5_000_00, pendingPaise: 5_000_00 },
+        ],
+        [{ amountPaise: 5_000_00 }],
+      ),
+    ).toEqual({ toReceiveCount: 1, toReceivePaise: 5_000_00, withStaffPaise: 9_000_00 });
+  });
+});
+
+describe("planNotReceived", () => {
+  it("nothing received rejects the handover and needs a reason", () => {
+    expect(planNotReceived(0, "", 5_000_00)).toEqual({ ok: false, hint: "Enter a reason" });
+    expect(planNotReceived(0, "Cash not given", 5_000_00)).toEqual({
+      ok: true,
+      answer: { action: "reject", reason: "Cash not given" },
+      label: "Not received",
+    });
+  });
+  it("a part received confirms only that part", () => {
+    expect(planNotReceived(3_000_00, "", 5_000_00)).toEqual({
+      ok: true,
+      answer: { action: "confirm", amountPaise: 3_000_00 },
+      label: "Save part received",
+    });
+  });
+  it("refuses a bad amount or more than was handed over", () => {
+    expect(planNotReceived(null, "x", 5_000_00)).toEqual({ ok: false, hint: "Enter the amount you got" });
+    expect(planNotReceived(-1, "x", 5_000_00)).toEqual({ ok: false, hint: "Enter the amount you got" });
+    expect(planNotReceived(6_000_00, "x", 5_000_00)).toEqual({ ok: false, hint: "That is more than the handover" });
+  });
+});
