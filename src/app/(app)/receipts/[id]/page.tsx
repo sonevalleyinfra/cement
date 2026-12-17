@@ -151,7 +151,7 @@ export default async function ReceiptDetailPage({ params }: { params: Promise<{ 
         <div className="flex flex-col gap-1 rounded-2xl bg-card p-4 text-sm shadow-card ring-1 ring-foreground/6">
           {checker && r.checkedAt && (
             <div className="text-muted-foreground">
-              {r.status === "rejected" ? "Rejected" : "Verified"} · {checker} · {formatDateTime(r.checkedAt)}
+              {r.status === "rejected" ? "Not received" : "Confirmed"} · {checker} · {formatDateTime(r.checkedAt)}
             </div>
           )}
           {staffDetails && r.status === "rejected" && reasonText(r.reasonCode, r.rejectReason, "payment") && (

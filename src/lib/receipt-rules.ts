@@ -90,18 +90,65 @@ export function receiptChip(status: string): {
 } {
   switch (status) {
     case "received":
-      return { status: "approved", label: "Cash recorded" };
+      return { status: "approved", label: "Cash" };
     case "unverified":
-      return { status: "placed", label: "Not verified" };
+      return { status: "placed", label: "To check" };
     case "verified":
-      return { status: "approved", label: "Verified" };
+      return { status: "approved", label: "Confirmed" };
     case "rejected":
-      return { status: "rejected", label: "Rejected" };
+      return { status: "rejected", label: "Not received" };
     case "reversed":
       return { status: "cancelled", label: "Reversed" };
     default:
       return { status: "placed", label: status };
   }
+}
+
+/** How a payment was paid, in one short word: "Cash", "UPI", "Bank", "Cheque" (old ones: "NEFT", "RTGS", "IMPS"). */
+export function paidByLabel(mode: string, onlineMethod: string | null | undefined): string {
+  if (mode === "cash") return PAID_BY_LABELS.cash;
+  if (!onlineMethod) return "Online";
+  return (PAID_BY_LABELS as Record<string, string>)[onlineMethod] ?? ONLINE_METHOD_LABELS[onlineMethod] ?? "Online";
+}
+
+export type PaymentLine = { text: string; tone: "muted" | "wait" | "good" | "bad" };
+
+/**
+ * The small line under the shop name on the Payments list. Cash needs no status, so it shows the
+ * day ("Cash · 16 Dec"); every other payment shows where it stands ("UPI · Confirmed").
+ */
+export function paymentRowLine(r: { mode: string; onlineMethod?: string | null; status: string }, day: string): PaymentLine {
+  const how = paidByLabel(r.mode, r.onlineMethod);
+  switch (r.status) {
+    case "received":
+      return { text: `${how} · ${day}`, tone: "muted" };
+    case "unverified":
+      return { text: `${how} · To check`, tone: "wait" };
+    case "verified":
+      return { text: `${how} · Confirmed`, tone: "good" };
+    case "rejected":
+      return { text: `${how} · Not received`, tone: "bad" };
+    case "reversed":
+      return { text: `${how} · Reversed`, tone: "bad" };
+    default:
+      return { text: `${how} · ${day}`, tone: "muted" };
+  }
+}
+
+/**
+ * What else the accountant needs to find a payment on the bank statement, as one short line:
+ * "Into HDFC UPI · SBI cheque dated 12 Dec · Paid by Ravi Yadav". Empty parts are left out.
+ */
+export function toCheckExtras(r: { account?: string | null; chequeBank?: string | null; chequeDay?: string | null; payerName?: string | null }): string {
+  const cheque = [r.chequeBank ? `${r.chequeBank} cheque` : "", r.chequeDay ? `dated ${r.chequeDay}` : ""].filter(Boolean).join(" ");
+  return [r.account ? `Into ${r.account}` : "", cheque ? cheque.charAt(0).toUpperCase() + cheque.slice(1) : "", r.payerName ? `Paid by ${r.payerName}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** "2 to check · ₹7,900" needs the count and the total of the payments waiting. */
+export function toCheckTotal(rows: readonly { totalPaise: number }[]): { count: number; paise: number } {
+  return { count: rows.length, paise: rows.reduce((sum, r) => sum + r.totalPaise, 0) };
 }
 
 /** Longest reason or note we keep. */

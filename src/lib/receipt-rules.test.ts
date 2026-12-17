@@ -22,6 +22,10 @@ import {
   planVerify,
   RECEIPT_STATUSES,
   receiptChip,
+  paidByLabel,
+  paymentRowLine,
+  toCheckExtras,
+  toCheckTotal,
   validateModeDetails,
   UTR_FREED_STATUSES,
   type ReceiptRequest,
@@ -375,11 +379,45 @@ describe("receiptChip", () => {
     for (const s of RECEIPT_STATUSES) expect(receiptChip(s).label).not.toBe(s);
   });
   it("rejected is red, reversed grey, unverified waiting", () => {
-    expect(receiptChip("received").label).toBe("Cash recorded");
+    expect(receiptChip("received").label).toBe("Cash");
+    expect(receiptChip("unverified").label).toBe("To check");
+    expect(receiptChip("verified").label).toBe("Confirmed");
+    expect(receiptChip("rejected").label).toBe("Not received");
     expect(receiptChip("rejected").status).toBe("rejected");
     expect(receiptChip("reversed").status).toBe("cancelled");
     expect(receiptChip("unverified").status).toBe("placed");
     expect(receiptChip("verified").status).toBe("approved");
+  });
+});
+
+describe("payments list lines", () => {
+  it("says how it was paid in one short word", () => {
+    expect(paidByLabel("cash", null)).toBe("Cash");
+    expect(paidByLabel("online", "upi")).toBe("UPI");
+    expect(paidByLabel("online", "bank")).toBe("Bank");
+    expect(paidByLabel("online", "cheque")).toBe("Cheque");
+    expect(paidByLabel("online", "neft")).toBe("NEFT");
+    expect(paidByLabel("online", null)).toBe("Online");
+  });
+  it("cash shows the day, other payments show where they stand", () => {
+    expect(paymentRowLine({ mode: "cash", status: "received" }, "16 Dec")).toEqual({ text: "Cash · 16 Dec", tone: "muted" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "bank", status: "unverified" }, "17 Dec")).toEqual({ text: "Bank · To check", tone: "wait" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "verified" }, "6 Nov")).toEqual({ text: "UPI · Confirmed", tone: "good" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "rejected" }, "6 Nov")).toEqual({ text: "UPI · Not received", tone: "bad" });
+    expect(paymentRowLine({ mode: "cash", status: "reversed" }, "6 Nov")).toEqual({ text: "Cash · Reversed", tone: "bad" });
+  });
+  it("has a line for every status", () => {
+    for (const s of RECEIPT_STATUSES) expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: s }, "1 Jan").text).toMatch(/^UPI · /);
+  });
+  it("the extra line leaves out what is empty", () => {
+    expect(toCheckExtras({ account: "HDFC UPI", payerName: "Ravi Yadav" })).toBe("Into HDFC UPI · Paid by Ravi Yadav");
+    expect(toCheckExtras({ account: "SBI Current ··4521", chequeBank: "PNB", chequeDay: "12 Dec" })).toBe("Into SBI Current ··4521 · PNB cheque dated 12 Dec");
+    expect(toCheckExtras({ chequeDay: "12 Dec" })).toBe("Dated 12 Dec");
+    expect(toCheckExtras({})).toBe("");
+  });
+  it("adds up what is waiting", () => {
+    expect(toCheckTotal([{ totalPaise: 7_000_00 }, { totalPaise: 900_00 }])).toEqual({ count: 2, paise: 7_900_00 });
+    expect(toCheckTotal([])).toEqual({ count: 0, paise: 0 });
   });
 });
 

@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A plain underlined link for an action ("Verify", "New payment") with a 48px tap area. Never a way back:
+ * A plain underlined link for an action ("New", "Change") with a 48px tap area. Never a way back:
  * that is the `PageHeader` back chevron. The padding is cancelled by a negative margin, so it lines up like
  * a small text link.
  */

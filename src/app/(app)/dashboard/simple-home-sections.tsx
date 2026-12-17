@@ -188,7 +188,7 @@ export async function SimpleAccountsHome() {
         {s.approvals > 0 && <TodoRow href="/approvals" icon={BadgeCheck} color="blue" title={orderWord(s.approvals, "to approve")} />}
         {s.unverifiedOnline > 0 && (
           <TodoRow
-            href="/receipts/review"
+            href="/receipts"
             icon={ReceiptIndianRupee}
             color="green"
             title={s.unverifiedOnline === 1 ? "1 online payment to check" : `${num(s.unverifiedOnline)} online payments to check`}
@@ -304,7 +304,7 @@ export async function SimpleAdminHome() {
         {todo && todo.toDispatch > 0 && <TodoRow href="/dispatch" icon={Truck} color="blue" title={orderWord(todo.toDispatch, "to send")} />}
         {todo && todo.unverifiedOnline > 0 && (
           <TodoRow
-            href="/receipts/review"
+            href="/receipts"
             icon={ReceiptIndianRupee}
             color="green"
             title={todo.unverifiedOnline === 1 ? "1 online payment to check" : `${num(todo.unverifiedOnline)} online payments to check`}
@@ -505,7 +505,7 @@ export async function BusinessOverview() {
 
             {/* 4. Bank & Online Collections */}
             <Link
-              href="/receipts/review"
+              href="/receipts"
               className="group flex flex-col justify-between rounded-2xl border border-border/70 bg-muted/20 p-3 transition-colors hover:bg-muted/40 hover:border-primary/30"
             >
               <div className="flex items-center justify-between text-muted-foreground">
