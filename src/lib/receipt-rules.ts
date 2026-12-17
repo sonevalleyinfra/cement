@@ -42,10 +42,38 @@ export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 export const MODE_LABELS: Record<string, string> = { cash: "Cash", online: "Online" };
 
 /** How an online payment was sent. */
-export const ONLINE_METHODS = ["upi", "neft", "rtgs", "imps", "cheque"] as const;
+export const ONLINE_METHODS = ["upi", "bank", "neft", "rtgs", "imps", "cheque"] as const;
 export type OnlineMethod = (typeof ONLINE_METHODS)[number];
 
-export const ONLINE_METHOD_LABELS: Record<string, string> = { upi: "UPI", neft: "NEFT", rtgs: "RTGS", imps: "IMPS", cheque: "Cheque" };
+export const ONLINE_METHOD_LABELS: Record<string, string> = {
+  upi: "UPI",
+  bank: "Bank transfer",
+  neft: "NEFT",
+  rtgs: "RTGS",
+  imps: "IMPS",
+  cheque: "Cheque",
+};
+
+/**
+ * The one question the payment form asks: how was it paid? "bank" covers NEFT, RTGS and IMPS,
+ * which staff need not tell apart (old payments keep the exact one they were saved with).
+ */
+export const PAID_BY = ["cash", "upi", "bank", "cheque"] as const;
+export type PaidBy = (typeof PAID_BY)[number];
+
+export const PAID_BY_LABELS: Record<PaidBy, string> = { cash: "Cash", upi: "UPI", bank: "Bank", cheque: "Cheque" };
+
+/** What a "Paid by" choice saves as: cash has no method, the rest are online with that method. */
+export function paidByDetails(paidBy: PaidBy): { mode: PaymentMode; onlineMethod: OnlineMethod | null } {
+  return paidBy === "cash" ? { mode: "cash", onlineMethod: null } : { mode: "online", onlineMethod: paidBy };
+}
+
+/** Paise as the text typed into the amount box: 2090000 is "20900", 2090050 is "20900.50". */
+export function rupeeInputFor(paise: number): string {
+  const whole = Math.floor(paise / 100);
+  const rest = paise % 100;
+  return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, "0")}`;
+}
 
 export function isOnlineMethod(value: unknown): value is OnlineMethod {
   return typeof value === "string" && (ONLINE_METHODS as readonly string[]).includes(value);
@@ -99,8 +127,8 @@ export function validateModeDetails(mode: string, d: { utr?: string | null; meth
   if (mode === "cash") return null;
   if (mode === "online") {
     const utr = normaliseUtr(d.utr);
-    if (!utr) return d.method === "cheque" ? "Enter the Cheque number." : "Enter the UTR / reference number.";
-    if (utr.length > MAX_UTR) return d.method === "cheque" ? "That Cheque number is too long." : "That UTR is too long.";
+    if (!utr) return d.method === "cheque" ? "Enter the cheque number." : "Enter the bank reference no.";
+    if (utr.length > MAX_UTR) return d.method === "cheque" ? "That cheque number is too long." : "That reference no. is too long.";
     return null;
   }
   return "Pick a payment mode: cash or online.";
@@ -138,7 +166,7 @@ export const UTR_TAKEN = "This UTR is already recorded.";
 
 /* ---------- Online details ---------- */
 
-export const PICK_METHOD = "Pick UPI, NEFT, RTGS, IMPS or Cheque.";
+export const PICK_METHOD = "Pick UPI, Bank or Cheque.";
 export const PICK_ACCOUNT = "Pick the account it came into.";
 
 /** Online needs a method and the account it came into; the payer name is optional. Returns an error or null. */

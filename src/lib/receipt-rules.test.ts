@@ -12,6 +12,10 @@ import {
   checkReceivedOn,
   earliestReceivedOn,
   ONLINE_METHODS,
+  PAID_BY,
+  PAID_BY_LABELS,
+  paidByDetails,
+  rupeeInputFor,
   paymentMoment,
   planReceipt,
   planReject,
@@ -32,9 +36,9 @@ describe("modes and statuses", () => {
 
 describe("validateModeDetails", () => {
   it("cash needs nothing", () => expect(validateModeDetails("cash", {})).toBeNull());
-  it("online needs a UTR", () => {
-    expect(validateModeDetails("online", {})).toMatch(/UTR/);
-    expect(validateModeDetails("online", { utr: "  " })).toMatch(/UTR/);
+  it("online needs a bank reference no.", () => {
+    expect(validateModeDetails("online", {})).toMatch(/reference no/);
+    expect(validateModeDetails("online", { utr: "  " })).toMatch(/reference no/);
     expect(validateModeDetails("online", { utr: "X1" })).toBeNull();
     expect(validateModeDetails("online", { utr: "1".repeat(41) })).toMatch(/too long/);
   });
@@ -140,7 +144,7 @@ describe("planReceipt", () => {
   });
   it("online needs a UTR", () => expect(planReceipt({ ...online, utr: "" }).ok).toBe(false));
   it("online needs a method and the account it came into", () => {
-    expect(planReceipt({ ...online, onlineMethod: undefined })).toEqual({ ok: false, error: "Pick UPI, NEFT, RTGS, IMPS or Cheque." });
+    expect(planReceipt({ ...online, onlineMethod: undefined })).toEqual({ ok: false, error: "Pick UPI, Bank or Cheque." });
     expect(planReceipt({ ...online, onlineMethod: "cheque" }).ok).toBe(true);
     expect(planReceipt({ ...online, bankAccountId: null })).toEqual({ ok: false, error: "Pick the account it came into." });
     expect(planReceipt({ ...online, bankAccountId: "sbi" })).toEqual({ ok: false, error: "Pick the account it came into." });
@@ -376,5 +380,36 @@ describe("receiptChip", () => {
     expect(receiptChip("reversed").status).toBe("cancelled");
     expect(receiptChip("unverified").status).toBe("placed");
     expect(receiptChip("verified").status).toBe("approved");
+  });
+});
+
+describe("paid by", () => {
+  it("cash saves as cash with no method", () => {
+    expect(paidByDetails("cash")).toEqual({ mode: "cash", onlineMethod: null });
+  });
+  it("UPI, bank and cheque save as online with that method", () => {
+    expect(paidByDetails("upi")).toEqual({ mode: "online", onlineMethod: "upi" });
+    expect(paidByDetails("bank")).toEqual({ mode: "online", onlineMethod: "bank" });
+    expect(paidByDetails("cheque")).toEqual({ mode: "online", onlineMethod: "cheque" });
+  });
+  it("every choice has a label and a method the database accepts", () => {
+    for (const p of PAID_BY) {
+      expect(PAID_BY_LABELS[p]).toBeTruthy();
+      const { onlineMethod } = paidByDetails(p);
+      if (onlineMethod) expect(ONLINE_METHODS).toContain(onlineMethod);
+    }
+  });
+  it("old payments saved as NEFT, RTGS or IMPS stay valid", () => {
+    for (const m of ["neft", "rtgs", "imps"]) expect(ONLINE_METHODS).toContain(m);
+  });
+});
+
+describe("rupeeInputFor", () => {
+  it("whole rupees have no decimals", () => {
+    expect(rupeeInputFor(2090000)).toBe("20900");
+  });
+  it("paise keep two digits", () => {
+    expect(rupeeInputFor(2090050)).toBe("20900.50");
+    expect(rupeeInputFor(105)).toBe("1.05");
   });
 });

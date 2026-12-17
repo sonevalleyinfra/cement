@@ -39,8 +39,8 @@ export default async function NewReceiptPage({
   if (list.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader title="New payment" back="/receipts" />
-        <EmptyState title="No retailers yet" />
+        <PageHeader title="Collect payment" back="/receipts" />
+        <EmptyState title="No shops yet" />
       </div>
     );
   }
