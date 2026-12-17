@@ -135,7 +135,7 @@ export async function SimpleLogisticsHome({ userId }: { userId: string }) {
         <ActionTile href="/dispatch" title="Send goods" icon={Truck} color="blue" />
         <ActionTile href="/stock/purchase" title="New purchase" icon={PackagePlus} color="amber" />
         <ActionTile href="/stock" title="Stock" icon={Package} color="violet" />
-        <ActionTile href="/trucks" title="Trucks" icon={Warehouse} color="slate" />
+        <ActionTile href="/stock/transfer" title="Move stock" icon={Warehouse} color="slate" />
         <ActionTile href="/receipts/new" title="Collect payment" icon={IndianRupee} color="green" />
         <ActionTile href="/orders" title="Orders" icon={ClipboardList} color="rose" />
       </div>
@@ -144,7 +144,7 @@ export async function SimpleLogisticsHome({ userId }: { userId: string }) {
         {toSend > 0 && <TodoRow href="/dispatch" icon={Truck} color="blue" title={orderWord(toSend, "to send")} />}
         {s.trucks.length > 0 && (
           <TodoRow
-            href="/trucks?tab=loaded"
+            href="/stock"
             icon={Warehouse}
             color="slate"
             title={s.trucks.length === 1 ? "1 truck is loaded" : `${num(s.trucks.length)} trucks are loaded`}
@@ -341,7 +341,7 @@ export async function SimpleAdminHome() {
         <ActionTile href="/business" title="Business overview" icon={TrendingUp} color="blue" />
         <ActionTile href="/orders" title="Orders" icon={ClipboardList} color="violet" />
         <ActionTile href="/retailers" title="Shops" icon={Store} color="rose" />
-        <ActionTile href="/trucks" title="Trucks" icon={Truck} color="slate" />
+        <ActionTile href="/stock" title="Stock" icon={Truck} color="slate" />
       </div>
     </div>
   );

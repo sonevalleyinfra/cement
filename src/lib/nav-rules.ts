@@ -20,10 +20,10 @@ export function navFor(): NavItem[] {
  */
 export function homeScreens(role: string | null | undefined): string[] {
   const screens = new Set<string>(["/orders"]);
-  if (isAdmin(role)) for (const s of ["/retailers", "/trucks"]) screens.add(s);
+  if (isAdmin(role)) screens.add("/retailers");
   if (hasRole(role, "sales")) screens.add("/ledger");
-  if (hasRole(role, "accounts")) for (const s of ["/approvals", "/receipts", "/wallet", "/ledger", "/trucks"]) screens.add(s);
-  if (hasRole(role, "logistics")) for (const s of ["/dispatch", "/stock", "/trucks"]) screens.add(s);
+  if (hasRole(role, "accounts")) for (const s of ["/approvals", "/receipts", "/wallet", "/ledger"]) screens.add(s);
+  if (hasRole(role, "logistics")) for (const s of ["/dispatch", "/stock"]) screens.add(s);
   if (hasRole(role, "retailer")) screens.add("/ledger");
   return [...screens];
 }
@@ -62,7 +62,6 @@ const MORE_GROUPS: MoreGroup[] = [
       { href: "/stock", label: "Stock", permission: "viewStock" },
       { href: "/dispatch", label: "Send goods", permission: "dispatch" },
       { href: "/godowns", label: "Godowns", permission: "viewStock" },
-      { href: "/trucks", label: "Trucks", roles: ["logistics", "accounts"] },
       { href: "/catalogue", label: "Catalogue", permission: "manageCatalogue" },
     ],
   },

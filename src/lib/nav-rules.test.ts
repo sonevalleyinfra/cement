@@ -10,14 +10,14 @@ describe("navFor", () => {
 describe("homeScreens", () => {
   it("lists what each role opens straight from Home", () => {
     expect(homeScreens("sales")).toEqual(["/orders", "/ledger"]);
-    expect(homeScreens("accounts")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger", "/trucks"]);
-    expect(homeScreens("logistics")).toEqual(["/orders", "/dispatch", "/stock", "/trucks"]);
+    expect(homeScreens("accounts")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger"]);
+    expect(homeScreens("logistics")).toEqual(["/orders", "/dispatch", "/stock"]);
     expect(homeScreens("retailer")).toEqual(["/orders", "/ledger"]);
-    expect(homeScreens("admin")).toEqual(["/orders", "/retailers", "/trucks"]);
+    expect(homeScreens("admin")).toEqual(["/orders", "/retailers"]);
     expect(homeScreens(null)).toEqual(["/orders"]);
   });
   it("joins the lists of a person with several roles", () => {
-    expect(homeScreens("accounts,logistics")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger", "/trucks", "/dispatch", "/stock"]);
+    expect(homeScreens("accounts,logistics")).toEqual(["/orders", "/approvals", "/receipts", "/wallet", "/ledger", "/dispatch", "/stock"]);
   });
 });
 
@@ -71,7 +71,7 @@ describe("moreGroups", () => {
 
     expect(titles("accounts")).toEqual(["Orders and shops", "Money", "Goods", "Records", "Account"]);
     expect(hrefs("accounts")).toContain("/receipts");
-    expect(hrefs("accounts")).toContain("/trucks");
+    expect(hrefs("accounts")).not.toContain("/trucks");
     expect(hrefs("accounts")).toContain("/reports");
     expect(hrefs("accounts")).not.toContain("/activity");
 

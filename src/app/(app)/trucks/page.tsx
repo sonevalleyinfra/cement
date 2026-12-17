@@ -1,15 +1,17 @@
-import { backFor } from "@/lib/nav-rules";
+import { PageHeader } from "@/components/app/page-header";
+import { formatDayMonth } from "@/lib/datetime";
 import { requireRole } from "@/lib/session";
-import { getTrucks } from "@/lib/trucks";
-import { TrucksView } from "./trucks-view";
+import { getEmptiedTrucks } from "@/lib/truck-page";
+import { EmptiedList } from "./emptied-list";
 
-export default async function TrucksPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ tab?: string }>;
-}) {
-  const { user } = await requireRole("admin", "logistics", "accounts");
-  const sp = searchParams ? await searchParams : undefined;
-  const rows = await getTrucks();
-  return <TrucksView rows={rows} initialTab={sp?.tab} back={backFor(user.role, "/trucks")} />;
+/** Emptied trucks: loaded trucks are on Stock; this keeps the past of trucks that have no bags now. */
+export default async function EmptiedTrucksPage() {
+  await requireRole("admin", "logistics", "accounts");
+  const trucks = await getEmptiedTrucks();
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Emptied trucks" back="/stock" />
+      <EmptiedList rows={trucks.map((t) => ({ id: t.id, number: t.number, driverName: t.driverName, lastUsed: t.lastUsed ? formatDayMonth(t.lastUsed) : "" }))} />
+    </div>
+  );
 }

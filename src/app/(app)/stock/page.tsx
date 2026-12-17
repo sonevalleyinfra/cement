@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building2, PackagePlus, Truck } from "lucide-react";
+import { ArrowLeftRight, Building2, ChevronRight, PackagePlus, Truck } from "lucide-react";
 import Link from "next/link";
 import { BigBags, CementTag } from "@/components/app/cement-tag";
 import { EmptyState } from "@/components/app/empty-state";
@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { getProducts } from "@/lib/catalogue";
 import { backFor } from "@/lib/nav-rules";
 import { can, rolesFor } from "@/lib/permissions";
-import { isAdmin } from "@/lib/roles";
+import { hasRole, isAdmin } from "@/lib/roles";
 import { getSendBoard } from "@/lib/send-goods";
 import { cementLabel, cementTone } from "@/lib/send-goods-rules";
 import { requireRole } from "@/lib/session";
@@ -34,7 +34,8 @@ export default async function StockPage({ searchParams }: { searchParams?: Promi
     board.godowns.map((g) => ({ key: g.key, name: g.name })),
     look,
   );
-  const canSend = can(user.role, "dispatch");
+  // The truck page (and the emptied trucks list) is for the people who handle trucks and their money.
+  const seesTrucks = isAdmin(user.role) || hasRole(user.role, "logistics") || hasRole(user.role, "accounts");
   const canBuy = can(user.role, "recordPurchase");
   const canMove = can(user.role, "transferStock");
 
@@ -103,8 +104,8 @@ export default async function StockPage({ searchParams }: { searchParams?: Promi
                 </ul>
               </>
             );
-            return canSend ? (
-              <Link key={t.id} href={`/dispatch/truck/${t.id}`} aria-label={`${t.number}, ${bagsText(t.bags)}, send goods`} className={cn(CARD, "transition-transform active:scale-[0.99]")}>
+            return seesTrucks ? (
+              <Link key={t.id} href={`/trucks/${t.id}`} aria-label={`${t.number}, ${bagsText(t.bags)}`} className={cn(CARD, "transition-transform active:scale-[0.99]")}>
                 {body}
               </Link>
             ) : (
@@ -114,6 +115,13 @@ export default async function StockPage({ searchParams }: { searchParams?: Promi
             );
           })
         ))}
+
+      {tab === "trucks" && seesTrucks && (
+        <Link href="/trucks" className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-primary">
+          Emptied trucks
+          <ChevronRight aria-hidden className="size-4" />
+        </Link>
+      )}
 
       {(canBuy || canMove) && (
         <div className="flex gap-2">
