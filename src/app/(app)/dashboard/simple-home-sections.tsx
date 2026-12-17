@@ -7,7 +7,7 @@ import {
   Package,
   PackagePlus,
   Phone,
-  Receipt,
+  ReceiptIndianRupee,
   ShoppingCart,
   Store,
   Tag,
@@ -179,7 +179,7 @@ export async function SimpleAccountsHome() {
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3">
         <ActionTile href="/approvals" title="Approve orders" icon={BadgeCheck} color="blue" />
-        <ActionTile href="/receipts" title="Payments" icon={Receipt} color="green" />
+        <ActionTile href="/receipts" title="Payments" icon={ReceiptIndianRupee} color="green" />
         <ActionTile href="/wallet" title="Cash from staff" icon={Wallet} color="amber" />
         <ActionTile href="/ledger" title="Shop dues" icon={Store} color="rose" />
       </div>
@@ -189,7 +189,7 @@ export async function SimpleAccountsHome() {
         {s.unverifiedOnline > 0 && (
           <TodoRow
             href="/receipts/review"
-            icon={Receipt}
+            icon={ReceiptIndianRupee}
             color="green"
             title={s.unverifiedOnline === 1 ? "1 online payment to check" : `${num(s.unverifiedOnline)} online payments to check`}
           />
@@ -305,7 +305,7 @@ export async function SimpleAdminHome() {
         {todo && todo.unverifiedOnline > 0 && (
           <TodoRow
             href="/receipts/review"
-            icon={Receipt}
+            icon={ReceiptIndianRupee}
             color="green"
             title={todo.unverifiedOnline === 1 ? "1 online payment to check" : `${num(todo.unverifiedOnline)} online payments to check`}
           />
@@ -510,7 +510,7 @@ export async function BusinessOverview() {
             >
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Receipt className="size-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <ReceiptIndianRupee className="size-3.5 text-indigo-600 dark:text-indigo-400" />
                   Online / Bank
                 </span>
                 <ChevronRight className="size-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />

@@ -101,7 +101,7 @@ describe("assessCredit: overdue, hold and blocked", () => {
   it("overdue days set the overdue flag", () => {
     const a = assessCredit(facts({ oldestOverdueDays: 42 }), 1_000);
     expect(a.flags).toEqual(["overdue"]);
-    expect(a.headlines).toEqual(["Overdue 42 days"]);
+    expect(a.headlines).toEqual(["Payment late by 42 days"]);
     expect(a.needsOverride).toBe(true);
   });
   it("hold and blocked set their flags", () => {
@@ -117,7 +117,7 @@ describe("assessCredit: overdue, hold and blocked", () => {
   it("headlines: over limit first, then the others, at most 3", () => {
     const a = assessCredit(facts({ balancePaise: 1_68_000_00, oldestOverdueDays: 1, status: "blocked" }), 20_000_00);
     expect(a.flags).toEqual(["over_limit", "overdue", "blocked"]);
-    expect(a.headlines).toEqual(["Over limit by ₹58,000", "Overdue 1 day", "Shop blocked"]);
+    expect(a.headlines).toEqual(["Over limit by ₹58,000", "Payment late by 1 day", "Shop blocked"]);
     const many = assessCredit(facts({ balancePaise: 1_68_000_00, oldestOverdueDays: 5, status: "hold" }), 1);
     expect(many.headlines).toHaveLength(3);
   });
