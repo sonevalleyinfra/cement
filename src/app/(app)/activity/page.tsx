@@ -5,10 +5,10 @@ import { PageHeader } from "@/components/app/page-header";
 import { FilterSelect, RangeForm } from "@/components/app/range-form";
 import { activityPeople, getActivity } from "@/lib/activity";
 import { ACTIVITY_GROUP_LABELS, ACTIVITY_GROUPS, isActivityGroup } from "@/lib/audit-rules";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDate, formatDateTime } from "@/lib/datetime";
 import { stagger } from "@/lib/motion";
 import { rolesFor } from "@/lib/permissions";
-import { optionalRange, pageParam, param } from "@/lib/report-range";
+import { istStartOf, optionalRange, pageParam, param } from "@/lib/report-range";
 import { requireRole } from "@/lib/session";
 import { emptyListTitle } from "@/lib/words";
 
@@ -35,10 +35,24 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     return s ? `/activity?${s}` : "/activity";
   };
 
+  // The filter is one closed row that says what is shown; a tap opens it.
+  const day = (key: string) => formatDate(istStartOf(key));
+  const shown = [
+    people.find((p) => p.id === actorId)?.name ?? "Everyone",
+    group ? ACTIVITY_GROUP_LABELS[group] : "All types",
+    range.from && range.to ? `${day(range.from)} to ${day(range.to)}` : range.from ? `from ${day(range.from)}` : range.to ? `up to ${day(range.to)}` : "All dates",
+  ].join(" · ");
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Activity" back="/more" />
-      <RangeForm from={range.from} to={range.to}>
+      <details className="group rounded-2xl bg-card shadow-card ring-1 ring-foreground/6">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1 truncate">{shown}</span>
+          <span className="shrink-0 text-primary group-open:hidden">Change</span>
+          <span className="hidden shrink-0 text-primary group-open:inline">Close</span>
+        </summary>
+      <RangeForm from={range.from} to={range.to} className="rounded-t-none shadow-none ring-0">
         <div className="grid grid-cols-2 gap-2">
           <FilterSelect
             name="who"
@@ -57,6 +71,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           />
         </div>
       </RangeForm>
+      </details>
       {rows.length === 0 ? (
         <EmptyState
           title={emptyListTitle({ dates: !!(range.from || range.to), other: !!(actorId || group) })}

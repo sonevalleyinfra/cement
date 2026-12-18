@@ -47,6 +47,22 @@ export async function getOwnerToday(w: HomeWindows) {
   };
 }
 
+/** Business overview: sold, collected, bought and profit for one range (today, or this month so far). */
+export async function getOwnerPeriod(range: ReportRange) {
+  const [sales, purchases, cash, profit] = await Promise.all([
+    getSalesReport(range),
+    getPurchaseTotals(range),
+    collected(range),
+    getProfitReport(range),
+  ]);
+  return {
+    sales: { paise: sales.valuePaise, bags: sales.bags },
+    purchase: { paise: purchases.valuePaise, bags: purchases.receivedBags },
+    collected: cash,
+    profit: { paise: profit.total.profitPaise, perBagPaise: profit.total.profitPerBagPaise },
+  };
+}
+
 /** Accounts home: money collected today (cash and online) and what all shops owe now. */
 export async function getMoneyToday(w: HomeWindows) {
   const [cash, dues] = await Promise.all([collected(rangeOf(w.today, w.today)), dueRows()]);

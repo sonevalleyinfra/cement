@@ -114,7 +114,7 @@ describe("activitySentence", () => {
 
   it("dispatch reads like the spec example", () => {
     expect(say(row("dispatch", "create", { bags: 50, productId: "p1", retailerId: "r1", amountPaise: 1_750_000 }))).toBe(
-      "Ramesh dispatched 50 bags of Prism Trade OPC 43 to Sharma Traders (₹17,500)",
+      "Ramesh sent 50 bags of Prism Trade OPC 43 to Sharma Traders (₹17,500)",
     );
   });
 
@@ -289,7 +289,7 @@ describe("activitySentence", () => {
   });
 
   it("unknown names and old rows still read", () => {
-    expect(activitySentence(row("dispatch", "create", {}), new Map())).toBe("Someone dispatched cement to a shop");
+    expect(activitySentence(row("dispatch", "create", {}), new Map())).toBe("Someone sent cement to a shop");
     expect(say({ ...row("order", "fill_rate", { ratePaise: { before: null, after: 1000 } }), details: null })).toBe(
       "Ramesh filled the rate on a shop's order",
     );

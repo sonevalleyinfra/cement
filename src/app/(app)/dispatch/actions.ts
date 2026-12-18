@@ -1,21 +1,19 @@
 "use server";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { dispatches, orderEvents, orders, purchases, retailers, stockMovements } from "@/db/schema";
-import { writeAudit } from "@/lib/audit";
+import { dispatches, orders, stockMovements, vehicles } from "@/db/schema";
 import { saveOnce } from "@/lib/form-submissions";
-import { checkDispatchFields, isBlockedShop, planDispatch } from "@/lib/dispatch-rules";
+import { checkDispatchFields } from "@/lib/dispatch-rules";
+import { dispatchInTx } from "@/lib/dispatch-save";
 import { isUuid } from "@/lib/ids";
-import { postEntry } from "@/lib/ledger";
-import { dispatchEntry } from "@/lib/ledger-rules";
-import { notify, notifyBlockedDispatch, notifyDispatchAlert } from "@/lib/notify";
 import { rolesFor } from "@/lib/permissions";
 import { checkRequestId } from "@/lib/request-rules";
 import { requireRole } from "@/lib/session";
+import { checkTruckSend, type RestInput } from "@/lib/send-goods-rules";
+import { moveBagsInTx } from "@/lib/stock-moves";
 import { atPlace, lockPlace, truckByNumber } from "@/lib/stock-places";
-import { placeColumns, placeKey } from "@/lib/stock-rules";
-import { generateTrackingId } from "@/lib/tracking-id";
+import { parsePlaceKey, type PlaceRef } from "@/lib/stock-rules";
 
 export type DispatchResult = { ok: true } | { ok: false; error: string };
 
@@ -49,137 +47,140 @@ export async function dispatchOrder(input: {
   });
   if (!fields.ok) return fields;
 
-  const result = await saveOnce({ id: request.id, kind: "dispatch", actorId: me.id }, async (tx) => {
-    // Lock the order (its rate cannot change meanwhile) and the stock place (nobody else takes the same bags).
-    const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for("no key update");
-    if (!order) return { ok: false, error: "Order not found." };
-    const place = await lockPlace(tx, fields.from);
-    if (!place.ok) return { ok: false, error: "Pick an active stock place." };
-
-    const [sent] = await tx
-      .select({ bags: sql<number>`coalesce(sum(${dispatches.bags}), 0)`.mapWith(Number) })
-      .from(dispatches)
-      .where(eq(dispatches.orderId, order.id));
-    const [stock] = await tx
-      .select({ bags: sql<number>`coalesce(sum(${stockMovements.bags}), 0)`.mapWith(Number) })
-      .from(stockMovements)
-      .where(and(eq(stockMovements.productId, order.productId), atPlace(fields.from)));
-
-    const plan = planDispatch({
-      status: order.status,
-      orderedBags: order.bags,
-      alreadyDispatchedBags: sent?.bags ?? 0,
-      bags: input.bags,
-      ratePaise: order.ratePaise,
-      stockBalance: stock?.bags ?? 0,
-    });
-    if (!plan.ok) return plan;
-    const debit = dispatchEntry(order, input.bags, plan.ratePaise);
-    if (!debit.ok) return debit;
-    // A blocked shop still gets its bags, but it is logged and people are told (see below).
-    const [shop] = await tx
-      .select({ name: retailers.name, creditStatus: retailers.creditStatus })
-      .from(retailers)
-      .where(eq(retailers.id, order.retailerId));
-    const shopBlocked = isBlockedShop(shop?.creditStatus);
-
-    // The truck is found (or made) by its number; keeps the driver on both vehicle and dispatch.
-    const vehicleId = await truckByNumber(tx, fields.vehicleNumber, me.id, {
-      name: fields.driverName,
-      phone: fields.driverPhone,
-    });
-    const load = `${input.bags} bags in ${fields.vehicleNumber}`;
-    const source = placeColumns(placeKey(fields.from));
-    let trackingId: string | null = null;
-    if (source.vehicleId) {
-      const [activePurchase] = await tx
-        .select({ trackingId: purchases.trackingId })
-        .from(purchases)
-        .innerJoin(stockMovements, eq(purchases.stockMovementId, stockMovements.id))
-        .where(
-          and(
-            eq(stockMovements.vehicleId, source.vehicleId),
-            eq(stockMovements.productId, order.productId),
-            eq(stockMovements.type, "purchase"),
-          ),
-        )
-        .orderBy(desc(stockMovements.createdAt), desc(stockMovements.id))
-        .limit(1);
-      trackingId = activePurchase?.trackingId ?? null;
-    }
-    if (!trackingId) trackingId = generateTrackingId("DSP");
-    const [sentRow] = await tx.insert(dispatches).values({
-      orderId: order.id,
-      trackingId,
-      bags: input.bags,
-      vehicleId,
-      driverName: fields.driverName,
-      driverPhone: fields.driverPhone,
-      fromGodownId: source.godownId,
-      fromVehicleId: source.vehicleId,
-      ratePaise: plan.ratePaise,
-      salesRepId: order.salesRepId,
-      dispatchedBy: me.id,
-    }).returning({ id: dispatches.id });
-    await tx.insert(stockMovements).values({
-      productId: order.productId,
-      ...source,
-      type: "dispatch",
-      bags: -input.bags,
-      orderId: order.id,
-      reason: `Truck ${fields.vehicleNumber}`,
-      actorId: me.id,
-    });
-    await postEntry(tx, debit.entry, me.id, load);
-    await writeAudit(tx, {
-      actorId: me.id,
-      entity: "dispatch",
-      entityId: sentRow.id,
-      action: "create",
-      details: {
-        orderId: order.id,
-        trackingId,
-        retailerId: order.retailerId,
-        productId: order.productId,
-        bags: input.bags,
-        ratePaise: plan.ratePaise,
-        amountPaise: debit.entry.amountPaise,
-        from: placeKey(fields.from),
-        truck: fields.vehicleNumber,
-        ...(shopBlocked ? { shopBlocked: true } : {}),
-      },
-    });
-    await tx.insert(orderEvents).values({
-      orderId: order.id,
-      fromStatus: order.status,
-      toStatus: plan.newStatus,
-      actorId: me.id,
-      reason: load,
-    });
-    await tx.update(orders).set({ status: plan.newStatus, updatedAt: new Date() }).where(eq(orders.id, order.id));
-    await notify(tx, order.id, "dispatched", me.id, input.bags);
-    await notifyDispatchAlert(tx, {
-      orderId: order.id,
-      bags: input.bags,
-      vehicleNumber: input.vehicleNumber,
-      actorId: me.id,
-    });
-    if (shopBlocked) {
-      await notifyBlockedDispatch(tx, {
-        orderId: order.id,
-        retailerName: shop?.name ?? "",
-        bags: input.bags,
-        actorName: me.name,
-        salesRepId: order.salesRepId,
-        actorId: me.id,
-      });
-    }
-    return { ok: true, resultId: sentRow.id };
-  });
+  const result = await saveOnce({ id: request.id, kind: "dispatch", actorId: me.id }, (tx) =>
+    dispatchInTx(tx, me, { orderId: input.orderId, bags: input.bags, vehicleNumber: input.vehicleNumber }, fields),
+  );
   if (!result.ok) return result;
   revalidatePath("/dispatch");
   revalidatePath("/orders");
   revalidatePath(`/orders/${input.orderId}`);
+  revalidatePath("/notifications");
+  return { ok: true };
+}
+
+/**
+ * One loaded truck, sent in one go: bags to one or several shops (one dispatch per order, exactly
+ * like `dispatchOrder`), and the bags left either stay on the truck or move to a godown or another
+ * truck. All in one transaction: everything is saved or nothing. Any logistics person (or admin).
+ * Rules in send-goods-rules.ts (`checkTruckSend`); each drop is checked again by `planDispatch`.
+ */
+export async function sendTruck(input: {
+  vehicleId: string;
+  drops: { orderId: string; bags: number }[];
+  rest: RestInput;
+  /** The driver as shown on the screen (the truck's last known driver). */
+  driverName: string;
+  driverPhone: string;
+  requestId: string;
+}): Promise<DispatchResult> {
+  const { user: me } = await requireRole(...rolesFor("dispatch"));
+  const request = checkRequestId(input.requestId);
+  if (!request.ok) return request;
+  if (!isUuid(input.vehicleId)) return { ok: false, error: "Truck not found." };
+  const asked = Array.isArray(input.drops) ? input.drops.slice(0, 50) : [];
+  const drops = asked.map((d) => ({ orderId: String(d?.orderId ?? ""), bags: Number(d?.bags) }));
+  if (drops.some((d) => !isUuid(d.orderId))) return { ok: false, error: "Order not found." };
+  const restInput: RestInput =
+    input.rest?.kind === "godown"
+      ? { kind: "godown", placeKey: String(input.rest.placeKey ?? "") }
+      : input.rest?.kind === "truck"
+        ? {
+            kind: "truck",
+            number: String(input.rest.number ?? ""),
+            driverName: String(input.rest.driverName ?? ""),
+            driverPhone: String(input.rest.driverPhone ?? ""),
+          }
+        : { kind: "stay" };
+  const from: PlaceRef = { kind: "vehicle", id: input.vehicleId };
+
+  const result = await saveOnce({ id: request.id, kind: "dispatch", actorId: me.id }, async (tx) => {
+    const [truck] = await tx
+      .select({ number: vehicles.number, driverName: vehicles.driverName, driverPhone: vehicles.driverPhone })
+      .from(vehicles)
+      .where(eq(vehicles.id, input.vehicleId));
+    if (!truck) return { ok: false, error: "Truck not found." };
+    // Nobody else takes the same bags while this is saved.
+    const place = await lockPlace(tx, from);
+    if (!place.ok) return { ok: false, error: "This truck is switched off." };
+
+    const loads = await tx
+      .select({ productId: stockMovements.productId, bags: sql<number>`coalesce(sum(${stockMovements.bags}), 0)`.mapWith(Number) })
+      .from(stockMovements)
+      .where(atPlace(from))
+      .groupBy(stockMovements.productId);
+    const ids = drops.map((d) => d.orderId);
+    const open = ids.length
+      ? await tx
+          .select({
+            id: orders.id,
+            productId: orders.productId,
+            bags: orders.bags,
+            sent: sql<number>`coalesce((select sum(${dispatches.bags}) from ${dispatches} where ${dispatches.orderId} = ${orders.id}), 0)`.mapWith(Number),
+          })
+          .from(orders)
+          .where(inArray(orders.id, ids))
+      : [];
+    const plan = checkTruckSend({
+      loads,
+      orders: open.map((o) => ({ id: o.id, productId: o.productId, left: Math.max(o.bags - o.sent, 0) })),
+      drops,
+      rest: restInput,
+      truckNumber: truck.number,
+    });
+    if (!plan.ok) return plan;
+
+    let resultId: string | null = null;
+    if (plan.drops.length > 0) {
+      const fields = checkDispatchFields({
+        vehicleNumber: truck.number,
+        fromPlace: `vehicle:${input.vehicleId}`,
+        driverName: String(input.driverName ?? "").trim() || truck.driverName,
+        driverPhone: String(input.driverPhone ?? "").trim() || truck.driverPhone,
+      });
+      if (!fields.ok) return fields;
+      for (const drop of plan.drops) {
+        const saved = await dispatchInTx(tx, me, { orderId: drop.orderId, bags: drop.bags, vehicleNumber: truck.number }, fields);
+        if (!saved.ok) return saved;
+        resultId ??= saved.resultId;
+      }
+    }
+
+    if (plan.rest.kind !== "stay") {
+      let to: PlaceRef | null;
+      let truckNumber: string | undefined;
+      if (plan.rest.kind === "godown") {
+        to = parsePlaceKey(plan.rest.placeKey);
+      } else {
+        truckNumber = plan.rest.truck.number;
+        const id = await truckByNumber(tx, truckNumber, me.id, {
+          name: plan.rest.truck.driverName,
+          phone: plan.rest.truck.driverPhone,
+        });
+        to = { kind: "vehicle", id };
+      }
+      if (!to) return { ok: false, error: "Pick a godown." };
+      for (const left of plan.leftover) {
+        const moved = await moveBagsInTx(tx, me.id, {
+          productId: left.productId,
+          from,
+          to,
+          bags: left.bags,
+          note: `From truck ${truck.number}`,
+          truckNumber,
+        });
+        if (!moved.ok) return moved;
+        resultId ??= moved.resultId;
+      }
+    }
+    return resultId ? { ok: true, resultId } : { ok: false, error: "Pick a shop." };
+  });
+  if (!result.ok) return result;
+  revalidatePath("/dispatch");
+  revalidatePath("/orders");
+  for (const d of drops) revalidatePath(`/orders/${d.orderId}`);
+  revalidatePath("/stock");
+  revalidatePath("/trucks");
+  revalidatePath("/dashboard");
   revalidatePath("/notifications");
   return { ok: true };
 }

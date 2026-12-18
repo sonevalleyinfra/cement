@@ -34,7 +34,7 @@ describe("the lists", () => {
     expect(codesOf("override")).toEqual(["payment_promised", "old_customer", "owner_said", "cash_on_delivery", "other"]);
     expect(labelsOf("override")).toEqual(["Will pay soon", "Old customer", "Owner said yes", "Cash on delivery", "Other"]);
     expect(codesOf("payment")).toEqual(["wrong_shop", "wrong_amount", "duplicate", "not_in_bank", "bounced", "other"]);
-    expect(labelsOf("payment")).toEqual(["Wrong shop", "Wrong amount", "Duplicate", "Not received", "Bounced", "Other"]);
+    expect(labelsOf("payment")).toEqual(["Wrong shop", "Wrong amount", "Duplicate", "Not in bank", "Bounced", "Other"]);
     expect(codesOf("stock")).toEqual(["transit_short", "transit_burst", "damage", "entry_mistake", "expired", "other"]);
     expect(labelsOf("stock")).toEqual(["Transit short", "Transit burst", "Damaged", "Wrong entry", "Expired", "Other"]);
     expect(codesOf("backdate")).toEqual(["late_entry", "bank_delay", "entry_mistake", "owner_said", "other"]);

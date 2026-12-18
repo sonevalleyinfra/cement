@@ -5,7 +5,7 @@
  */
 import type { NavItem } from "@/components/app/bottom-nav";
 import { can, type Action } from "./permissions";
-import { hasAnyRole, hasRole, isAdmin, type Role } from "./roles";
+import { hasAnyRole, hasRole, isAdmin, isRetailerOnly, type Role } from "./roles";
 
 export function navFor(): NavItem[] {
   return [
@@ -20,10 +20,10 @@ export function navFor(): NavItem[] {
  */
 export function homeScreens(role: string | null | undefined): string[] {
   const screens = new Set<string>(["/orders"]);
-  if (isAdmin(role)) for (const s of ["/retailers", "/trucks"]) screens.add(s);
+  if (isAdmin(role)) screens.add("/retailers");
   if (hasRole(role, "sales")) screens.add("/ledger");
-  if (hasRole(role, "accounts")) for (const s of ["/receipts", "/trucks"]) screens.add(s);
-  if (hasRole(role, "logistics")) for (const s of ["/stock", "/trucks"]) screens.add(s);
+  if (hasRole(role, "accounts")) for (const s of ["/approvals", "/receipts", "/wallet", "/ledger"]) screens.add(s);
+  if (hasRole(role, "logistics")) for (const s of ["/dispatch", "/stock"]) screens.add(s);
   if (hasRole(role, "retailer")) screens.add("/ledger");
   return [...screens];
 }
@@ -42,7 +42,7 @@ const MORE_GROUPS: MoreGroup[] = [
     title: "Orders and shops",
     rows: [
       { href: "/orders", label: "Orders" },
-      { href: "/retailers", label: "Retailers", permission: "viewRetailers" },
+      { href: "/retailers", label: "Shops", permission: "viewRetailers" },
     ],
   },
   {
@@ -60,9 +60,8 @@ const MORE_GROUPS: MoreGroup[] = [
     title: "Goods",
     rows: [
       { href: "/stock", label: "Stock", permission: "viewStock" },
-      { href: "/dispatch", label: "Dispatch", permission: "dispatch" },
+      { href: "/dispatch", label: "Send goods", permission: "dispatch" },
       { href: "/godowns", label: "Godowns", permission: "viewStock" },
-      { href: "/trucks", label: "Trucks", roles: ["logistics", "accounts"] },
       { href: "/catalogue", label: "Catalogue", permission: "manageCatalogue" },
     ],
   },
@@ -85,10 +84,13 @@ const MORE_GROUPS: MoreGroup[] = [
 
 /** The More screen's groups with only the rows this role may see; empty groups are dropped. */
 export function moreGroups(role: string | null | undefined): MoreGroup[] {
+  // A shop owner has "My orders" and "My account" on Home, so More does not repeat them.
+  const onHome = isRetailerOnly(role) ? homeScreens(role) : [];
   return MORE_GROUPS.map((g) => ({
     title: g.title,
     rows: g.rows.filter(
       (r) =>
+        !onHome.includes(r.href) &&
         (!r.permission || can(role, r.permission)) &&
         (!r.roles || hasAnyRole(role, r.roles)) &&
         (!r.adminOnly || isAdmin(role)),

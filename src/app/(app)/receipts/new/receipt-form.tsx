@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, ChevronDown, ImageIcon, X } from "lucide-react";
+import { Camera, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { chipClass } from "@/components/app/chip";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { firstMissing } from "@/lib/form-rules";
+import { formatDate, formatDayMonth } from "@/lib/datetime";
 import { formatINR, parseRupeesToPaise } from "@/lib/money";
 import { retailerMeta } from "@/lib/retailer-rules";
 import { useFormError } from "@/lib/use-form-error";
@@ -27,16 +28,15 @@ import {
   MAX_PAYER_NAME,
   MAX_REASON,
   MAX_UTR,
-  MODE_LABELS,
-  ONLINE_METHOD_LABELS,
-  ONLINE_METHODS,
-  PAYMENT_MODES,
+  PAID_BY,
+  PAID_BY_LABELS,
+  paidByDetails,
+  rupeeInputFor,
   STAFF_BACKDATE_DAYS,
   validateModeDetails,
-  type OnlineMethod,
-  type PaymentMode,
+  type PaidBy,
 } from "@/lib/receipt-rules";
-import { daysBetween, isDateKey } from "@/lib/report-range";
+import { daysBetween, isDateKey, istStartOf } from "@/lib/report-range";
 import { loadDues, saveReceipt } from "../actions";
 
 type RetailerRow = { id: string; name: string; place: string; active: boolean };
@@ -99,10 +99,9 @@ export function ReceiptForm({
   const [pickOpen, setPickOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [digits, setDigits] = useState("");
-  const [mode, setMode] = useState<PaymentMode>("cash");
+  const [paidBy, setPaidBy] = useState<PaidBy>("cash");
   const [utr, setUtr] = useState("");
   const [note, setNote] = useState("");
-  const [method, setMethod] = useState<OnlineMethod | null>(null);
   // Picked for you when there is only one account.
   const [accountId, setAccountId] = useState<string | null>(accounts.length === 1 ? accounts[0].id : null);
   const [payer, setPayer] = useState("");
@@ -110,18 +109,19 @@ export function ReceiptForm({
   const [chequeBank, setChequeBank] = useState("");
   const [proofImage, setProofImage] = useState<string | null>(null);
   const [receivedOn, setReceivedOn] = useState(today);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [extraOpen, setExtraOpen] = useState(false);
   const [backdateCode, setBackdateCode] = useState<string | null>(null);
   const [backdateNote, setBackdateNote] = useState("");
-  // What the picked retailer owes right now (null until loaded).
+  // What the picked shop owes right now (null until loaded).
   const [duesPaise, setDuesPaise] = useState<number | null>(null);
-  // Goes away as soon as the retailer, amount, mode or UTR is changed.
-  const { error, setError, clearError } = useFormError([
+  // Goes away as soon as anything on the form is changed.
+  const watched = [
     retailer?.id,
     digits,
-    mode,
+    paidBy,
     utr,
     note,
-    method,
     accountId,
     payer,
     chequeDate,
@@ -130,24 +130,27 @@ export function ReceiptForm({
     receivedOn,
     backdateCode,
     backdateNote,
-  ]);
+  ];
+  const { error, setError, clearError } = useFormError(watched);
   const [loading, start] = useTransition();
   const { pending: saving, run } = useSubmit();
   const pending = loading || saving;
 
-  // The keypad allows paise ("9023.45"); a point typed with nothing after it yet counts as whole rupees.
+  // Paise are allowed ("9023.45"); a point typed with nothing after it yet counts as whole rupees.
   const totalPaise = parseRupeesToPaise(digits.replace(/\.$/, "") || "0") ?? 0;
   // Paying more than the dues is fine: the rest stays with the shop as an advance.
-  const advancePaise = duesPaise !== null && totalPaise > duesPaise ? totalPaise - duesPaise : 0;
+  const advancePaise = duesPaise !== null && totalPaise > duesPaise ? totalPaise - Math.max(duesPaise, 0) : 0;
 
+  const { mode, onlineMethod: method } = paidByDetails(paidBy);
   const online = mode === "online";
+  const cheque = paidBy === "cheque";
   const onlineError = online ? checkOnlineDetails({ onlineMethod: method, bankAccountId: accountId, payerName: payer }) : null;
   const modeError = validateModeDetails(mode, { utr, method });
   // Admin going further back than staff may: a reason is required.
   const older = admin && isDateKey(receivedOn) && daysBetween(receivedOn, today) > STAFF_BACKDATE_DAYS;
   const date = checkReceivedOn(admin ? "admin" : null, receivedOn, today, { code: backdateCode, note: backdateNote });
   const hint = firstMissing([
-    [!retailer, "Pick a retailer"],
+    [!retailer, "Pick a shop"],
     [totalPaise <= 0, "Enter the amount"],
     [onlineError !== null, onlineError ?? ""],
     [modeError !== null, modeError ?? ""],
@@ -163,7 +166,7 @@ export function ReceiptForm({
     start(async () => {
       const res = await loadDues(r.id);
       if (res.ok) setDuesPaise(res.duesPaise);
-      else setError(res.error, [r.id, digits, mode, utr, note, method, accountId, payer, chequeDate, chequeBank, proofImage, receivedOn, backdateCode, backdateNote]);
+      else setError(res.error, [r.id, ...watched.slice(1)]);
     });
   }
 
@@ -186,7 +189,7 @@ export function ReceiptForm({
       if (isSafeProofImage(compressed)) setProofImage(compressed);
       else setError(BAD_PROOF_IMAGE);
     } catch {
-      setError("Could not process the selected image. Please try another.");
+      setError("Could not use that photo. Try another.");
     }
   }
 
@@ -202,12 +205,12 @@ export function ReceiptForm({
           utr: online ? utr : "",
           note,
           receivedOn,
-          onlineMethod: online ? method : null,
+          onlineMethod: method,
           bankAccountId: online ? accountId : null,
           payerName: online ? payer : "",
           proofImage: proofImage ?? null,
-          chequeDate: online && method === "cheque" ? chequeDate : null,
-          chequeBank: online && method === "cheque" ? chequeBank : null,
+          chequeDate: cheque ? chequeDate : null,
+          chequeBank: cheque ? chequeBank : null,
           backdateReasonCode: older ? backdateCode : null,
           backdateNote: older ? backdateNote : "",
           requestId,
@@ -220,15 +223,16 @@ export function ReceiptForm({
   }
 
   const matches = retailers.filter((r) => `${r.name} ${r.place}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const linkClass = "min-h-12 self-start text-sm font-semibold text-primary underline underline-offset-4";
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="New payment" back="/receipts" />
+      <PageHeader title="Collect payment" back="/receipts" />
 
       <div className="flex flex-col gap-1.5">
-        <Label>Retailer</Label>
         <button
           type="button"
+          aria-label="Shop"
           onClick={() => setPickOpen(true)}
           className="flex min-h-14 items-center justify-between gap-2 rounded-2xl bg-card px-4 py-3 text-left text-base font-semibold shadow-card ring-1 ring-foreground/6"
         >
@@ -237,12 +241,17 @@ export function ReceiptForm({
               {retailerMeta(retailer) ? `${retailer.name} · ${retailerMeta(retailer)}` : retailer.name}
             </span>
           ) : (
-            <span className="text-muted-foreground">Pick retailer</span>
+            <span className="text-muted-foreground">Pick shop</span>
           )}
           <ChevronDown className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         </button>
+        {retailer && duesPaise !== null && (
+          <p className="tabular px-1 text-sm text-muted-foreground">
+            {duesPaise > 0 ? `Owes ${formatINR(duesPaise, { hidePaise: true })}` : "Nothing due"}
+          </p>
+        )}
       </div>
-      <Sheet open={pickOpen} onOpenChange={setPickOpen} title="Retailer">
+      <Sheet open={pickOpen} onOpenChange={setPickOpen} title="Shop">
         <Input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3" />
         <ul className="flex flex-col gap-2">
           {matches.map((r) => (
@@ -260,21 +269,18 @@ export function ReceiptForm({
           {matches.length === 0 && <li className="py-6 text-center text-muted-foreground">No match</li>}
         </ul>
       </Sheet>
-      {retailer && duesPaise !== null && (
-        <div className="flex items-baseline justify-between rounded-2xl bg-muted p-3">
-          <span className="text-sm font-medium">Dues</span>
-          <span className="tabular text-lg font-bold">{formatINR(duesPaise)}</span>
-        </div>
-      )}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="receipt-amount" className="text-sm font-semibold">Amount (₹)</Label>
+      <section className="flex flex-col gap-2">
+        <Label htmlFor="receipt-amount">Amount</Label>
+        <div className="relative">
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground" aria-hidden>
+            ₹
+          </span>
           <Input
             id="receipt-amount"
             type="text"
             inputMode="decimal"
-            placeholder="0.00"
+            placeholder="0"
             value={digits}
             onChange={(e) => {
               const val = e.target.value.replace(/[^0-9.]/g, "");
@@ -286,207 +292,132 @@ export function ReceiptForm({
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            className="h-12 text-lg font-semibold"
+            className="tabular h-16 pl-10 text-2xl font-bold"
           />
         </div>
-        <div className="tabular text-right text-sm font-semibold text-muted-foreground">
-          Total: {formatINR(totalPaise, { hidePaise: true })}
-        </div>
+        {duesPaise !== null && duesPaise > 0 && totalPaise !== duesPaise && (
+          <button type="button" className={chipClass(false, "self-start")} onClick={() => setDigits(rupeeInputFor(duesPaise))}>
+            Full {formatINR(duesPaise, { hidePaise: true })}
+          </button>
+        )}
         {advancePaise > 0 && (
-          <p className="text-center text-sm text-muted-foreground">Advance {formatINR(advancePaise)}</p>
+          <p className="text-sm text-muted-foreground">
+            {formatINR(advancePaise, { hidePaise: true })} more than the shop owes. It stays as advance.
+          </p>
         )}
       </section>
 
       <section className="flex flex-col gap-3">
-        <div className="flex gap-2">
-          {PAYMENT_MODES.map((m) => (
-            <button key={m} type="button" className={chipClass(mode === m)} onClick={() => setMode(m)}>
-              {MODE_LABELS[m]}
+        <Label id="paid-by-label">Paid by</Label>
+        <div role="radiogroup" aria-labelledby="paid-by-label" className="flex flex-wrap gap-2">
+          {PAID_BY.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={paidBy === p}
+              className={chipClass(paidBy === p)}
+              onClick={() => setPaidBy(p)}
+            >
+              {PAID_BY_LABELS[p]}
             </button>
           ))}
         </div>
+
         {online && (
           <>
-            <div className="flex flex-col gap-2">
-              <Label id="method-label">Method</Label>
-              <div role="radiogroup" aria-labelledby="method-label" className="flex flex-wrap gap-2">
-                {ONLINE_METHODS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={method === m}
-                    className={chipClass(method === m, "min-w-[4.5rem] px-3")}
-                    onClick={() => setMethod(m)}
-                  >
-                    {ONLINE_METHOD_LABELS[m]}
-                  </button>
-                ))}
+            {accounts.length === 0 ? (
+              <div className="flex min-h-12 items-center justify-between gap-2">
+                <span className="text-sm text-muted-foreground">No bank account added yet</span>
+                {admin && (
+                  <TextLink href="/bank-accounts" strong>
+                    Add
+                  </TextLink>
+                )}
               </div>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label id="account-label">
-                {method === "cheque" ? "Deposit into account (फर्म का बैंक खाता)" : "Into"}
-              </Label>
-              {accounts.length === 0 ? (
-                <div className="flex min-h-12 items-center justify-between gap-2">
-                  <span className="text-sm text-muted-foreground">No bank account</span>
-                  {admin && (
-                    <TextLink href="/bank-accounts" strong>
-                      Add
-                    </TextLink>
-                  )}
-                </div>
-              ) : (
-                <div role="radiogroup" aria-labelledby="account-label" className="flex flex-wrap gap-2">
-                  {accounts.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={accountId === a.id}
-                      className={chipClass(accountId === a.id)}
-                      onClick={() => setAccountId(a.id)}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {method === "cheque" ? (
-              <>
+            ) : (
+              accounts.length > 1 && (
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="utr">Cheque Number (चेक नंबर)</Label>
+                  <Label id="account-label">Into which account</Label>
+                  <div role="radiogroup" aria-labelledby="account-label" className="flex flex-wrap gap-2">
+                    {accounts.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={accountId === a.id}
+                        className={chipClass(accountId === a.id)}
+                        onClick={() => setAccountId(a.id)}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="utr">{cheque ? "Cheque no." : "Bank reference no."}</Label>
+              <Input
+                id="utr"
+                inputMode={cheque ? "numeric" : "text"}
+                value={utr}
+                maxLength={MAX_UTR}
+                autoComplete="off"
+                onChange={(e) => setUtr(e.target.value)}
+              />
+            </div>
+            {cheque && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="cheque-date">Cheque date</Label>
+                  <Input id="cheque-date" type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="cheque-bank">Cheque&apos;s bank</Label>
                   <Input
-                    id="utr"
-                    placeholder="e.g. 000123"
-                    value={utr}
-                    maxLength={MAX_UTR}
+                    id="cheque-bank"
+                    placeholder="SBI"
+                    value={chequeBank}
+                    maxLength={80}
                     autoComplete="off"
-                    onChange={(e) => setUtr(e.target.value)}
+                    onChange={(e) => setChequeBank(e.target.value)}
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="cheque-date">Cheque Date (चेक की तारीख)</Label>
-                    <Input
-                      id="cheque-date"
-                      type="date"
-                      value={chequeDate}
-                      onChange={(e) => setChequeDate(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="cheque-bank">Issuing Bank (बैंक का नाम)</Label>
-                    <Input
-                      id="cheque-bank"
-                      placeholder="e.g. SBI, PNB, HDFC"
-                      value={chequeBank}
-                      maxLength={80}
-                      autoComplete="off"
-                      onChange={(e) => setChequeBank(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="utr">UTR / reference</Label>
-                <Input
-                  id="utr"
-                  placeholder="e.g. 12-digit UTR"
-                  value={utr}
-                  maxLength={MAX_UTR + 10}
-                  autoComplete="off"
-                  onChange={(e) => setUtr(e.target.value)}
-                />
               </div>
             )}
-
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="payer">Payer name (optional)</Label>
-              <Input
-                id="payer"
-                value={payer}
-                maxLength={MAX_PAYER_NAME}
-                autoComplete="off"
-                onChange={(e) => setPayer(e.target.value)}
-              />
-            </div>
           </>
         )}
+      </section>
 
-        {/* Optional Proof / Cheque Image Upload */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="proof-image-input">
-              {method === "cheque"
-                ? "Cheque photo (optional)"
-                : "Payment screenshot / proof (optional)"}
-            </Label>
-            {proofImage && (
-              <button
-                type="button"
-                onClick={() => setProofImage(null)}
-                className="text-xs font-semibold text-destructive hover:underline"
-              >
-                Remove photo
-              </button>
-            )}
+      <section className="flex flex-col gap-2">
+        {dateOpen ? (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="received-on">Received on</Label>
+            <Input
+              id="received-on"
+              type="date"
+              value={receivedOn}
+              max={today}
+              min={admin ? undefined : earliestReceivedOn(today)}
+              onChange={(e) => setReceivedOn(e.target.value)}
+            />
           </div>
-          {proofImage ? (
-            <div className="relative flex items-center gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-foreground/6">
-              <img
-                src={proofImage}
-                alt="Payment proof preview"
-                className="size-16 rounded-xl object-cover ring-1 ring-border"
-              />
-              <div className="flex flex-col">
-                <span className="text-sm font-semibold text-foreground">
-                  {method === "cheque" ? "Cheque photo attached" : "Proof photo attached"}
-                </span>
-                <span className="text-xs text-muted-foreground">Ready to save</span>
-              </div>
-            </div>
-          ) : (
-            <label
-              htmlFor="proof-image-input"
-              className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted-foreground/25 bg-muted/30 px-4 py-4 text-center text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-muted/50"
-            >
-              <Camera className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-              <span>
-                {method === "cheque"
-                  ? "Take photo or upload cheque (Optional)"
-                  : "Upload screenshot / slip (Optional)"}
-              </span>
-              <input
-                id="proof-image-input"
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={handleFileSelect}
-              />
-            </label>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="note">Note (optional)</Label>
-          <Input id="note" value={note} maxLength={MAX_REASON} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="received-on">Received on</Label>
-          <Input
-            id="received-on"
-            type="date"
-            value={receivedOn}
-            max={today}
-            min={admin ? undefined : earliestReceivedOn(today)}
-            onChange={(e) => setReceivedOn(e.target.value)}
-          />
-        </div>
+        ) : (
+          <p className="flex min-h-12 items-center gap-2 text-sm text-muted-foreground">
+            <span>
+              {isDateKey(receivedOn)
+                ? receivedOn === today
+                  ? `Today, ${formatDayMonth(istStartOf(receivedOn))}`
+                  : `Received ${formatDate(istStartOf(receivedOn))}`
+                : "Pick the date"}
+            </span>
+            <button type="button" className="min-h-12 font-semibold text-primary underline underline-offset-4" onClick={() => setDateOpen(true)}>
+              Change
+            </button>
+          </p>
+        )}
         {older && (
           <div className="animate-in-up flex flex-col gap-2">
             <Label>Why the older date?</Label>
@@ -501,13 +432,55 @@ export function ReceiptForm({
             />
           </div>
         )}
+
+        {extraOpen ? (
+          <div className="animate-in-up flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="note">Note</Label>
+              <Input id="note" value={note} maxLength={MAX_REASON} onChange={(e) => setNote(e.target.value)} />
+            </div>
+            {online && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="payer">Who paid, if not the shop owner</Label>
+                <Input id="payer" value={payer} maxLength={MAX_PAYER_NAME} autoComplete="off" onChange={(e) => setPayer(e.target.value)} />
+              </div>
+            )}
+            {proofImage ? (
+              <div className="flex items-center gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-foreground/6">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={proofImage} alt="Photo of the payment" className="size-16 rounded-xl object-cover ring-1 ring-border" />
+                <span className="flex-1 text-sm font-semibold">Photo added</span>
+                <button type="button" onClick={() => setProofImage(null)} className="min-h-12 text-sm font-semibold text-destructive underline underline-offset-4">
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <label
+                htmlFor="proof-image-input"
+                className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted-foreground/25 px-4 text-sm font-medium text-muted-foreground"
+              >
+                <Camera className="size-5 shrink-0" aria-hidden />
+                <span>{cheque ? "Add cheque photo" : online ? "Add payment screenshot" : "Add photo"}</span>
+                <input id="proof-image-input" type="file" accept="image/*" className="sr-only" onChange={handleFileSelect} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <button type="button" className={linkClass} onClick={() => setExtraOpen(true)}>
+            Add note or photo
+          </button>
+        )}
       </section>
 
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <PinnedAction>
         <FormHint>{hint}</FormHint>
         <Button type="button" size="lg" disabled={!canSave} onClick={submit}>
-          {saving ? "Saving…" : "Save payment"}
+          {saving
+            ? "Saving…"
+            : totalPaise > 0
+              ? `Save ${formatINR(totalPaise, { hidePaise: true })} · ${PAID_BY_LABELS[paidBy]}`
+              : "Save payment"}
         </Button>
       </PinnedAction>
     </div>

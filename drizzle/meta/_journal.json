@@ -365,6 +365,13 @@
       "when": 1794836002520,
       "tag": "0051_master_no_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797491060579,
+      "tag": "0052_receipt_method_bank",
+      "breakpoints": true
     }
   ]
 }

@@ -78,12 +78,8 @@ export function BankAccountsView({ rows }: { rows: Row[] }) {
                 title={bankAccountLabel(r)}
                 onClick={() => openSheet(r)}
                 className={r.active ? undefined : "opacity-60"}
-                top={
-                  <>
-                    {!r.active && <StatusChip status="cancelled" label="Off" />}
-                    <span className="tabular ml-auto text-sm font-semibold">{paymentsText(r.payments)}</span>
-                  </>
-                }
+                right={paymentsText(r.payments)}
+                top={r.active ? undefined : <StatusChip status="cancelled" label="Off" />}
                 bottom={r.upiId ? <span className="truncate text-xs text-muted-foreground">{r.upiId}</span> : undefined}
               />
             </li>

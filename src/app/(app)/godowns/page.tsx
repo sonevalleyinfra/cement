@@ -5,7 +5,8 @@ import { can, rolesFor } from "@/lib/permissions";
 import { requireRole } from "@/lib/session";
 import { GodownsView } from "./godowns-view";
 
-export default async function GodownsPage() {
+export default async function GodownsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const edit = (await searchParams).edit;
   const session = await requireRole(...rolesFor("viewStock"));
   const canManage = can(session.user.role, "manageStock");
   const [rows, totals, productTotals] = await Promise.all([
@@ -45,6 +46,7 @@ export default async function GodownsPage() {
     <GodownsView
       rows={rows.map((r) => ({ ...r, bags: bagsOf(r.id), products: productsOf(r.id) }))}
       canManage={canManage}
+      editId={typeof edit === "string" ? edit : ""}
     />
   );
 }

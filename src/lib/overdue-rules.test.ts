@@ -8,6 +8,8 @@ import {
   collectToday,
   coverTone,
   daysOfCover,
+  duesList,
+  duesSummary,
   filterOverdue,
   lastPaymentDay,
   minDaysParam,
@@ -358,5 +360,38 @@ describe("monthStartIST", () => {
     // 18:00 UTC on 31 Oct is still 31 Oct in India.
     expect(monthStartIST(new Date("2026-10-31T18:00:00Z")).toISOString()).toBe("2026-09-30T18:30:00.000Z");
     expect(monthStartIST(new Date("2026-12-31T18:30:00Z")).toISOString()).toBe("2026-12-31T18:30:00.000Z");
+  });
+});
+
+describe("duesList and duesSummary", () => {
+  const rows = [
+    r("off-big", { active: false, duePaise: 900 }),
+    r("small-late", { duePaise: 50, overduePaise: 50 }),
+    r("big-not-late", { duePaise: 500, overduePaise: 0, daysPastTerms: 0, place: "Gaya" }),
+    r("other-rep", { salesRepId: "rep2", duePaise: 300 }),
+    r("paid-up", { duePaise: 0, overduePaise: 0 }),
+    r("b-tie", { duePaise: 200 }),
+    r("a-tie", { duePaise: 200 }),
+  ];
+  const ids = (list: OverdueRow[]) => list.map((x) => x.retailerId);
+
+  it("lists every shop that owes, biggest dues first, then name, switched-off shops last", () => {
+    expect(ids(duesList(rows))).toEqual(["big-not-late", "other-rep", "a-tie", "b-tie", "small-late", "off-big"]);
+  });
+  it("leaves out a shop that owes nothing", () => {
+    expect(ids(duesList(rows))).not.toContain("paid-up");
+  });
+  it("keeps one salesperson's shops", () => {
+    expect(ids(duesList(rows, { repId: "rep2" }))).toEqual(["other-rep"]);
+  });
+  it("late only drops shops with nothing past its due date", () => {
+    expect(ids(duesList(rows, { lateOnly: true }))).not.toContain("big-not-late");
+  });
+  it("search matches name or place, any letter case", () => {
+    expect(ids(duesList(rows, { search: " GAYA " }))).toEqual(["big-not-late"]);
+    expect(ids(duesList(rows, { search: "tie" }))).toEqual(["a-tie", "b-tie"]);
+  });
+  it("adds up what is owed, how many shops, and how much is late", () => {
+    expect(duesSummary(duesList(rows, { repId: "rep1" }))).toEqual({ duePaise: 900 + 50 + 500 + 200 + 200, shops: 5, latePaise: 100 + 50 + 0 + 100 + 100 });
   });
 });

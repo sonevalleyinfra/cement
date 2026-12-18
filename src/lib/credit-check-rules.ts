@@ -77,7 +77,7 @@ export type CreditAssessment = {
   status: string;
   flags: CreditFlag[];
   needsOverride: boolean;
-  /** Up to 3 red lines, over-limit first: "Over limit by ₹38,000", "Overdue 42 days", "Shop on hold". */
+  /** Up to 3 red lines, over-limit first: "Over limit by ₹38,000", "Payment late by 42 days", "Shop on hold". */
   headlines: string[];
   lastPayment: LastPayment | null;
 };
@@ -86,7 +86,7 @@ const money = (p: number) => formatINR(p, { hidePaise: true });
 
 const HEADLINE: Record<CreditFlag, (a: Pick<CreditAssessment, "overLimitByPaise" | "oldestOverdueDays">) => string> = {
   over_limit: (a) => `Over limit by ${money(a.overLimitByPaise)}`,
-  overdue: (a) => `Overdue ${daysText(a.oldestOverdueDays)}`,
+  overdue: (a) => `Payment late by ${daysText(a.oldestOverdueDays)}`,
   hold: () => "Shop on hold",
   blocked: () => "Shop blocked",
 };

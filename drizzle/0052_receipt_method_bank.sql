@@ -1,0 +1,2 @@
+ALTER TABLE "receipts" DROP CONSTRAINT "receipts_online_method_valid";--> statement-breakpoint
+ALTER TABLE "receipts" ADD CONSTRAINT "receipts_online_method_valid" CHECK ("receipts"."online_method" is null or "receipts"."online_method" in ('upi', 'bank', 'neft', 'rtgs', 'imps', 'cheque'));

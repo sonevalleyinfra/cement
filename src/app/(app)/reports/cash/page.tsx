@@ -15,7 +15,7 @@ export default async function CashReportPage({ searchParams }: { searchParams: P
   const [r, before] = await Promise.all([getCashReport(range), getCashReport(previousRange(range))]);
   const m = r.byMode;
   return (
-    <ReportFrame title="Cash and online" range={range} csvHref={`/reports/cash/csv?${rangeQuery(range)}`}>
+    <ReportFrame title="Payments received" range={range} csvHref={`/reports/cash/csv?${rangeQuery(range)}`}>
       <Stats
         items={[
           { label: "Cash held by staff", value: money(r.heldPaise) },

@@ -20,7 +20,6 @@ import {
   parsePlaceKey,
   placeColumns,
   placeKey,
-  transferMovements,
   type Movement,
   type PlaceRef,
   type StockKey,
@@ -39,7 +38,9 @@ import {
 } from "@/lib/purchase-rules";
 import { checkDriver, checkTruck, truckNote, type Truck } from "@/lib/vehicle-rules";
 import { generateTrackingId } from "@/lib/tracking-id";
-import { notifyPurchase, notifyTransfer } from "@/lib/notify";
+import { notifyPurchase } from "@/lib/notify";
+import { moveBagsInTx } from "@/lib/stock-moves";
+import { checkTruckMove, type MoveToInput } from "@/lib/move-stock-rules";
 
 export type StockResult = { ok: true; trackingId?: string } | { ok: false; error: string };
 
@@ -598,44 +599,79 @@ export async function transferStock(input: TransferInput): Promise<StockResult> 
       places.to === NEW_TRUCK_PLACE
         ? { kind: "vehicle", id: await truckByNumber(tx, truck?.number ?? "", session.user.id, { name: truck?.driverName, phone: truck?.driverPhone }) }
         : places.to;
-    // The typed truck may be the very place the bags are on.
-    if (placeKey(from) === placeKey(to)) return { ok: false, error: "Pick two different places." };
-    // Lock both places in a fixed order (sorted keys) so two moves cannot wait on each other.
-    for (const place of [from, to].sort((a, b) => placeKey(a).localeCompare(placeKey(b)))) {
-      const locked = await lockPlace(tx, place);
-      if (!locked.ok) return { ok: false, error: "Pick two active places." };
-    }
-    const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("share");
-    if (!product || !product.active) return { ok: false, error: "Pick an active product." };
-    const fromKey: StockKey = { productId: input.productId, placeKey: placeKey(from) };
-    const plan = transferMovements(await currentMovements(tx, fromKey), fromKey, placeKey(to), input.bags, note);
-    if (!plan.ok) return plan;
-    const [out] = await tx
-      .insert(stockMovements)
-      .values(plan.movements.map((m) => toRow(m, session.user.id)))
-      .returning({ id: stockMovements.id });
-    await writeAudit(tx, {
-      actorId: session.user.id,
-      entity: "stock",
-      entityId: out.id,
-      action: "transfer",
-      details: {
-        productId: input.productId,
-        bags: input.bags,
-        from: fromKey.placeKey,
-        to: placeKey(to),
-        ...(truck ? { truck: truck.number } : {}),
-        ...(note ? { reason: note } : {}),
-      },
-    });
-    await notifyTransfer(tx, {
+    return moveBagsInTx(tx, session.user.id, {
+      productId: input.productId,
+      from,
+      to,
       bags: input.bags,
-      productName: product.name,
-      fromName: fromKey.placeKey,
-      toName: placeKey(to),
-      actorId: session.user.id,
+      note,
+      truckNumber: truck?.number,
     });
-    return { ok: true, resultId: out.id };
+  });
+  return res.ok ? done() : res;
+}
+
+/**
+ * Move stock screen: bags leave one loaded truck for a godown or another truck, cement by cement, in one save.
+ * Part of a cement can move while the rest stays on the truck.
+ */
+export async function moveTruckStock(input: {
+  vehicleId: string;
+  lines: { productId: string; bags: number }[];
+  to: MoveToInput;
+  requestId: string;
+}): Promise<StockResult> {
+  const session = await requireRole(...rolesFor("transferStock"));
+  const request = checkRequestId(input.requestId);
+  if (!request.ok) return request;
+  if (!isUuid(input.vehicleId)) return { ok: false, error: "Truck not found." };
+  const asked = Array.isArray(input.lines) ? input.lines.slice(0, 20) : [];
+  const lines = asked.map((l) => ({ productId: String(l?.productId ?? ""), bags: Number(l?.bags) }));
+  if (lines.some((l) => !isUuid(l.productId))) return { ok: false, error: "Pick a cement." };
+  const toInput: MoveToInput =
+    input.to?.kind === "truck"
+      ? {
+          kind: "truck",
+          number: String(input.to.number ?? ""),
+          driverName: String(input.to.driverName ?? ""),
+          driverPhone: String(input.to.driverPhone ?? ""),
+        }
+      : { kind: "godown", placeKey: String(input.to?.placeKey ?? "") };
+  const from: PlaceRef = { kind: "vehicle", id: input.vehicleId };
+
+  const res = await saveOnce({ id: request.id, kind: "stock_transfer", actorId: session.user.id }, async (tx) => {
+    const [truck] = await tx.select({ number: vehicles.number }).from(vehicles).where(eq(vehicles.id, input.vehicleId));
+    if (!truck) return { ok: false, error: "Truck not found." };
+    // Nobody else takes the same bags while this is saved.
+    const place = await lockPlace(tx, from);
+    if (!place.ok) return { ok: false, error: "This truck is switched off." };
+    const loads = await tx
+      .select({ productId: stockMovements.productId, bags: sql<number>`coalesce(sum(${stockMovements.bags}), 0)`.mapWith(Number) })
+      .from(stockMovements)
+      .where(atPlace(from))
+      .groupBy(stockMovements.productId);
+    const plan = checkTruckMove({ loads, lines, to: toInput, truckNumber: truck.number });
+    if (!plan.ok) return plan;
+
+    let to: PlaceRef | null;
+    let truckNumber: string | undefined;
+    let note = `From truck ${truck.number}`;
+    if (plan.to.kind === "godown") {
+      to = parsePlaceKey(plan.to.placeKey);
+    } else {
+      truckNumber = plan.to.truck.number;
+      note = truckNote(note, plan.to.truck);
+      const id = await truckByNumber(tx, truckNumber, session.user.id, { name: plan.to.truck.driverName, phone: plan.to.truck.driverPhone });
+      to = { kind: "vehicle", id };
+    }
+    if (!to) return { ok: false, error: "Pick a godown." };
+    let resultId: string | null = null;
+    for (const line of plan.lines) {
+      const moved = await moveBagsInTx(tx, session.user.id, { productId: line.productId, from, to, bags: line.bags, note, truckNumber });
+      if (!moved.ok) return moved;
+      resultId ??= moved.resultId;
+    }
+    return resultId ? { ok: true, resultId } : { ok: false, error: "Enter the bags." };
   });
   return res.ok ? done() : res;
 }

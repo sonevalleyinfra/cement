@@ -3,6 +3,7 @@ import { ChevronDown, Phone } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { GroupCaption } from "@/components/app/group-caption";
+import { isRetailerOnly } from "@/lib/roles";
 import { PageHeader } from "@/components/app/page-header";
 import { ReverseSheet } from "@/components/app/reverse-sheet";
 import { StatusChip } from "@/components/app/status-chip";
@@ -16,6 +17,7 @@ import { isUuid } from "@/lib/ids";
 import { getRateHints, getStockAvailable } from "@/lib/order-hints";
 import {
   canSeePrice,
+  showsDeliveryPlace,
   cancelledNote,
   historyForViewer,
   historyRateLine,
@@ -164,6 +166,9 @@ export default async function OrderDetailPage({
   const cancelled = cancelledNote(o.status, o.bags, sentBags);
   const notes = notesForViewer(user.role, { shopNote: o.shopNote, staffNote: "staffNote" in o ? o.staffNote : null });
   const site = o.deliverTo === "site";
+  // A shop owner knows their own shop: no shop name as the title, and no own address unless it goes to a site.
+  const ownShop = isRetailerOnly(user.role);
+  const showPlace = showsDeliveryPlace(user.role, o.deliverTo);
 
   const canCancel = canCancelOrder(user.role, o.status);
   const canEditBags = canEditOrderBags(user.role, o.status);
@@ -195,9 +200,9 @@ export default async function OrderDetailPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={o.retailer} back={back} action={<StatusChip status={tag.tone} label={tag.label} />} />
+      <PageHeader title={ownShop ? "Your order" : o.retailer} back={back} action={<StatusChip status={tag.tone} label={tag.label} />} />
       <div className={cardClass}>
-        <p className="text-sm text-muted-foreground">
+        <p className={ownShop ? "text-lg font-semibold" : "text-sm text-muted-foreground"}>
           <span className="tabular">{bagsText(o.bags)}</span> · {o.product}
         </p>
         {amount ? (
@@ -210,17 +215,23 @@ export default async function OrderDetailPage({
             ))}
           </>
         ) : (
-          showPrice && o.ratePaise === null && o.status === "placed" && <p className="text-base font-semibold">No rate yet</p>
+          showPrice && o.ratePaise === null && o.status === "placed" && <p className="text-base font-semibold">Waiting for rate</p>
         )}
         {cancelled && <p className="text-sm text-muted-foreground">{cancelled}</p>}
       </div>
-      <div className={cn(cardClass, "gap-3")}>
-        <Fact label={`Send to ${site ? DELIVER_TO_LABELS.site.toLowerCase() : DELIVER_TO_LABELS.shop.toLowerCase()}`}>{address || o.retailer}</Fact>
-        {phone ? <CallLink phone={phone} name={o.receiverName} /> : o.receiverName && <Fact label="Receiver">{o.receiverName}</Fact>}
-        {o.requiredBy && <Fact label="Needed by">{formatDate(o.requiredBy)}</Fact>}
-        {notes.shopNote && <Fact label={showPrice ? "Shop's note" : "Your note"}>{notes.shopNote}</Fact>}
-        {notes.staffNote && <Fact label="Staff note">{notes.staffNote}</Fact>}
-      </div>
+      {(showPlace || o.requiredBy || notes.shopNote || notes.staffNote) && (
+        <div className={cn(cardClass, "gap-3")}>
+          {showPlace && (
+            <>
+              <Fact label={`Send to ${site ? DELIVER_TO_LABELS.site.toLowerCase() : DELIVER_TO_LABELS.shop.toLowerCase()}`}>{address || o.retailer}</Fact>
+              {phone ? <CallLink phone={phone} name={o.receiverName} /> : o.receiverName && <Fact label="Receiver">{o.receiverName}</Fact>}
+            </>
+          )}
+          {o.requiredBy && <Fact label="Needed by">{formatDate(o.requiredBy)}</Fact>}
+          {notes.shopNote && <Fact label={showPrice ? "Shop's note" : "Your note"}>{notes.shopNote}</Fact>}
+          {notes.staffNote && <Fact label="Staff note">{notes.staffNote}</Fact>}
+        </div>
+      )}
       {loads.length > 0 && (
         <section aria-labelledby="order-sent" className="flex flex-col gap-2">
           <GroupCaption id="order-sent" label="Sent" />

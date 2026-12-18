@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { dispatches, ledgerEntries, orders, products, receipts } from "@/db/schema";
+import { dispatches, ledgerEntries, orders, products, receipts, vehicles } from "@/db/schema";
 import { ledgerBackdatedSql, ledgerMomentSql } from "@/lib/ledger-sql";
 import type { LedgerEntry } from "@/lib/ledger-rules";
 
@@ -69,6 +69,8 @@ export async function getEntries(retailerId: string) {
       bags: dispatches.bags,
       ratePaise: dispatches.ratePaise,
       receiptMode: receipts.mode,
+      receiptId: ledgerEntries.receiptId,
+      vehicle: vehicles.number,
     })
     .from(ledgerEntries)
     .leftJoin(receipts, eq(receipts.id, ledgerEntries.receiptId))
@@ -89,6 +91,7 @@ export async function getEntries(retailerId: string) {
         ),
       ),
     )
+    .leftJoin(vehicles, eq(vehicles.id, dispatches.vehicleId))
     .where(eq(ledgerEntries.retailerId, retailerId))
     .orderBy(asc(ledgerMomentSql), asc(ledgerEntries.id));
   // Each ledger row once, even when two identical loads still match it (the list is keyed by id).

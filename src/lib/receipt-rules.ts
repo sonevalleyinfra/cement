@@ -42,10 +42,38 @@ export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 export const MODE_LABELS: Record<string, string> = { cash: "Cash", online: "Online" };
 
 /** How an online payment was sent. */
-export const ONLINE_METHODS = ["upi", "neft", "rtgs", "imps", "cheque"] as const;
+export const ONLINE_METHODS = ["upi", "bank", "neft", "rtgs", "imps", "cheque"] as const;
 export type OnlineMethod = (typeof ONLINE_METHODS)[number];
 
-export const ONLINE_METHOD_LABELS: Record<string, string> = { upi: "UPI", neft: "NEFT", rtgs: "RTGS", imps: "IMPS", cheque: "Cheque" };
+export const ONLINE_METHOD_LABELS: Record<string, string> = {
+  upi: "UPI",
+  bank: "Bank transfer",
+  neft: "NEFT",
+  rtgs: "RTGS",
+  imps: "IMPS",
+  cheque: "Cheque",
+};
+
+/**
+ * The one question the payment form asks: how was it paid? "bank" covers NEFT, RTGS and IMPS,
+ * which staff need not tell apart (old payments keep the exact one they were saved with).
+ */
+export const PAID_BY = ["cash", "upi", "bank", "cheque"] as const;
+export type PaidBy = (typeof PAID_BY)[number];
+
+export const PAID_BY_LABELS: Record<PaidBy, string> = { cash: "Cash", upi: "UPI", bank: "Bank", cheque: "Cheque" };
+
+/** What a "Paid by" choice saves as: cash has no method, the rest are online with that method. */
+export function paidByDetails(paidBy: PaidBy): { mode: PaymentMode; onlineMethod: OnlineMethod | null } {
+  return paidBy === "cash" ? { mode: "cash", onlineMethod: null } : { mode: "online", onlineMethod: paidBy };
+}
+
+/** Paise as the text typed into the amount box: 2090000 is "20900", 2090050 is "20900.50". */
+export function rupeeInputFor(paise: number): string {
+  const whole = Math.floor(paise / 100);
+  const rest = paise % 100;
+  return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, "0")}`;
+}
 
 export function isOnlineMethod(value: unknown): value is OnlineMethod {
   return typeof value === "string" && (ONLINE_METHODS as readonly string[]).includes(value);
@@ -62,18 +90,65 @@ export function receiptChip(status: string): {
 } {
   switch (status) {
     case "received":
-      return { status: "approved", label: "Cash recorded" };
+      return { status: "approved", label: "Cash" };
     case "unverified":
-      return { status: "placed", label: "Not verified" };
+      return { status: "placed", label: "To check" };
     case "verified":
-      return { status: "approved", label: "Verified" };
+      return { status: "approved", label: "Confirmed" };
     case "rejected":
-      return { status: "rejected", label: "Rejected" };
+      return { status: "rejected", label: "Not received" };
     case "reversed":
       return { status: "cancelled", label: "Reversed" };
     default:
       return { status: "placed", label: status };
   }
+}
+
+/** How a payment was paid, in one short word: "Cash", "UPI", "Bank", "Cheque" (old ones: "NEFT", "RTGS", "IMPS"). */
+export function paidByLabel(mode: string, onlineMethod: string | null | undefined): string {
+  if (mode === "cash") return PAID_BY_LABELS.cash;
+  if (!onlineMethod) return "Online";
+  return (PAID_BY_LABELS as Record<string, string>)[onlineMethod] ?? ONLINE_METHOD_LABELS[onlineMethod] ?? "Online";
+}
+
+export type PaymentLine = { text: string; tone: "muted" | "wait" | "good" | "bad" };
+
+/**
+ * The small line under the shop name on the Payments list. Cash needs no status, so it shows the
+ * day ("Cash · 16 Dec"); every other payment shows where it stands ("UPI · Confirmed").
+ */
+export function paymentRowLine(r: { mode: string; onlineMethod?: string | null; status: string }, day: string): PaymentLine {
+  const how = paidByLabel(r.mode, r.onlineMethod);
+  switch (r.status) {
+    case "received":
+      return { text: `${how} · ${day}`, tone: "muted" };
+    case "unverified":
+      return { text: `${how} · To check`, tone: "wait" };
+    case "verified":
+      return { text: `${how} · Confirmed`, tone: "good" };
+    case "rejected":
+      return { text: `${how} · Not received`, tone: "bad" };
+    case "reversed":
+      return { text: `${how} · Reversed`, tone: "bad" };
+    default:
+      return { text: `${how} · ${day}`, tone: "muted" };
+  }
+}
+
+/**
+ * What else the accountant needs to find a payment on the bank statement, as one short line:
+ * "Into HDFC UPI · SBI cheque dated 12 Dec · Paid by Ravi Yadav". Empty parts are left out.
+ */
+export function toCheckExtras(r: { account?: string | null; chequeBank?: string | null; chequeDay?: string | null; payerName?: string | null }): string {
+  const cheque = [r.chequeBank ? `${r.chequeBank} cheque` : "", r.chequeDay ? `dated ${r.chequeDay}` : ""].filter(Boolean).join(" ");
+  return [r.account ? `Into ${r.account}` : "", cheque ? cheque.charAt(0).toUpperCase() + cheque.slice(1) : "", r.payerName ? `Paid by ${r.payerName}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** "2 to check · ₹7,900" needs the count and the total of the payments waiting. */
+export function toCheckTotal(rows: readonly { totalPaise: number }[]): { count: number; paise: number } {
+  return { count: rows.length, paise: rows.reduce((sum, r) => sum + r.totalPaise, 0) };
 }
 
 /** Longest reason or note we keep. */
@@ -99,8 +174,8 @@ export function validateModeDetails(mode: string, d: { utr?: string | null; meth
   if (mode === "cash") return null;
   if (mode === "online") {
     const utr = normaliseUtr(d.utr);
-    if (!utr) return d.method === "cheque" ? "Enter the Cheque number." : "Enter the UTR / reference number.";
-    if (utr.length > MAX_UTR) return d.method === "cheque" ? "That Cheque number is too long." : "That UTR is too long.";
+    if (!utr) return d.method === "cheque" ? "Enter the cheque number." : "Enter the bank reference no.";
+    if (utr.length > MAX_UTR) return d.method === "cheque" ? "That cheque number is too long." : "That reference no. is too long.";
     return null;
   }
   return "Pick a payment mode: cash or online.";
@@ -138,7 +213,7 @@ export const UTR_TAKEN = "This UTR is already recorded.";
 
 /* ---------- Online details ---------- */
 
-export const PICK_METHOD = "Pick UPI, NEFT, RTGS, IMPS or Cheque.";
+export const PICK_METHOD = "Pick UPI, Bank or Cheque.";
 export const PICK_ACCOUNT = "Pick the account it came into.";
 
 /** Online needs a method and the account it came into; the payer name is optional. Returns an error or null. */

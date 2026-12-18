@@ -11,7 +11,7 @@ import type { CashPlace } from "@/lib/receipt-reversal";
 import { useFormError } from "@/lib/use-form-error";
 import { rejectOnline, reverseReceipt, verifyOnline } from "./actions";
 
-/** Accounts tap "Verify" after finding the payment on the bank statement. */
+/** Accounts tap "Received" after finding the payment on the bank statement. */
 export function VerifyButton({ receiptId }: { receiptId: string }) {
   const router = useRouter();
   const { error, setError, clearError } = useFormError();
@@ -32,7 +32,7 @@ export function VerifyButton({ receiptId }: { receiptId: string }) {
           });
         }}
       >
-        {pending ? "Saving…" : "Verify"}
+        {pending ? "Saving…" : "Received"}
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
@@ -56,7 +56,7 @@ export function ReasonAction({
   receiptId: string;
   action: "reject" | "reverse";
   cashHolder?: string | null;
-  /** The primary button of a decision (Verify): shown beside the outline button, two equal halves. */
+  /** The primary button of a decision (Received): shown beside the outline button, two equal halves. */
   primary?: ReactNode;
   /** Inside a list card: the reason form sits flat in the card instead of in its own panel. */
   inline?: boolean;
@@ -69,8 +69,8 @@ export function ReasonAction({
   const needsPlace = action === "reverse" && cashHolder !== null;
   const { error, setError, clearError } = useFormError([code, note, cashPlace]);
   const [pending, start] = useTransition();
-  const label = action === "reject" ? "Reject" : "Reverse";
-  const question = action === "reject" ? "Reject payment?" : "Reverse payment?";
+  const label = action === "reject" ? "Not received" : "Reverse";
+  const question = action === "reject" ? "Why not received?" : "Reverse payment?";
   const why = reasonHint("payment", code, note);
   const hint = firstMissing([
     [why !== null, why ?? ""],

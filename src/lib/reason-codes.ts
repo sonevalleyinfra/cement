@@ -56,7 +56,7 @@ export const PAYMENT_REASONS = list([
   { code: "wrong_shop", label: "Wrong shop" },
   { code: "wrong_amount", label: "Wrong amount" },
   { code: "duplicate", label: "Duplicate" },
-  { code: "not_in_bank", label: "Not received" },
+  { code: "not_in_bank", label: "Not in bank" },
   { code: "bounced", label: "Bounced" },
   { code: "other", label: "Other" },
 ]);

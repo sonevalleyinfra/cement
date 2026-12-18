@@ -130,8 +130,8 @@ export async function notifyDispatchAlert(
   const drafts: NotificationDraft[] = unique.map((userId) => ({
     userId,
     type: "dispatched",
-    title: "Order dispatched",
-    body: `${input.bags} bags dispatched via ${input.vehicleNumber}${nameSuffix}`,
+    title: "Order sent",
+    body: `${input.bags} bags sent in ${input.vehicleNumber}${nameSuffix}`,
     link: `/orders/${input.orderId}`,
   }));
   await insertNotifications(tx, drafts, input.orderId);
