@@ -2,7 +2,9 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, or, sql, type Colum
 import { db } from "@/db";
 import {
   brands,
+  cementTypes,
   dispatches,
+  grades,
   godowns,
   ledgerEntries,
   orderEvents,
@@ -18,6 +20,7 @@ import {
   walletMovements,
 } from "@/db/schema";
 import { hasManyBrands, shortProductName } from "@/lib/catalogue-rules";
+import { cementReport, type CementView } from "@/lib/cement-report-rules";
 import { duesAging } from "@/lib/due-items";
 import { ledgerBackdatedSql, ledgerMomentSql, ledgerReversesAtSql } from "@/lib/ledger";
 import { lossReport } from "@/lib/loss-report";
@@ -399,6 +402,40 @@ export async function getProfitReport(range: ReportRange) {
 }
 
 /** What each person did in the range, plus cash held now. */
+/**
+ * Cement-wise numbers: sold and profit in the range, bags bought (received) in the range, and the
+ * bags in stock now, per cement or added up by brand or type. Maths in `cement-report-rules.ts`.
+ */
+export async function getCementReport(range: ReportRange, view: CementView) {
+  const [label, catalogue, profit, bought, stock] = await Promise.all([
+    productLabeler(),
+    db
+      .select({ id: products.id, name: products.name, brand: brands.name, type: cementTypes.code })
+      .from(products)
+      .innerJoin(brands, eq(brands.id, products.brandId))
+      .innerJoin(grades, eq(grades.id, products.gradeId))
+      .innerJoin(cementTypes, eq(cementTypes.id, grades.typeId)),
+    getProfitReport(range),
+    db
+      .select({ productId: stockMovements.productId, bags: sql<number>`coalesce(sum(${purchases.receivedBags}), 0)`.mapWith(Number) })
+      .from(purchases)
+      .innerJoin(stockMovements, eq(stockMovements.id, purchases.stockMovementId))
+      .where(and(gte(purchases.createdAt, range.start), lt(purchases.createdAt, range.end)))
+      .groupBy(stockMovements.productId),
+    db
+      .select({ productId: stockMovements.productId, bags: sql<number>`coalesce(sum(${stockMovements.bags}), 0)`.mapWith(Number) })
+      .from(stockMovements)
+      .groupBy(stockMovements.productId),
+  ]);
+  return cementReport(
+    view,
+    catalogue.map((c) => ({ id: c.id, label: label(c.name), brand: c.brand, type: c.type })),
+    profit.lines.map((l) => ({ productId: l.productId, bags: l.bags, salesPaise: l.salesPaise, profitPaise: l.profitPaise })),
+    new Map(bought.map((b) => [b.productId, b.bags])),
+    new Map(stock.map((b) => [b.productId, b.bags])),
+  );
+}
+
 export async function getStaffReport(range: ReportRange) {
   const inside = (col: Column) => and(gte(col, range.start), lt(col, range.end));
   const [placed, decisions, loads, payments, holders, names] = await Promise.all([

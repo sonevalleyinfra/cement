@@ -25,7 +25,7 @@ export default async function RetailerStatementPage({ searchParams }: { searchPa
 
   return (
     <ReportFrame
-      title="Statement"
+      title="Shop statement"
       range={range}
       csvHref={shop ? `/reports/statement/csv?${rangeQuery(range)}&retailer=${shop.id}` : undefined}
       filters={

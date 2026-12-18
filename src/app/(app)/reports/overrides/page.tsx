@@ -18,7 +18,7 @@ export default async function OverridesReportPage({ searchParams }: { searchPara
   const rows = await getOverrides(range);
   const total = overrideTotals(rows);
   return (
-    <ReportFrame title="Credit overrides" range={range}>
+    <ReportFrame title="Over-limit orders" range={range}>
       <Stats
         items={[
           { label: "Overrides", value: num(total.count) },

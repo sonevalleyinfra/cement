@@ -1,13 +1,16 @@
-import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { HomeHeading, RowCard } from "@/components/app/action-tile";
+import { CementBar } from "@/components/app/cement-bar";
+import { LinkRow } from "@/components/app/link-row";
 import { collectedSub, type OverviewPeriod, profitSub, roundedRupees, supplierLine, watchRows } from "@/lib/business-overview-rules";
+import { topSellers } from "@/lib/cement-report-rules";
 import { overridesMonthText } from "@/lib/credit-check-rules";
 import { NO_LIMIT_FILTER } from "@/lib/home-rules";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { getCashWithStaff, getOwnerPeriod, getOwnerRisk, getTopOverdue } from "@/lib/owner-home";
 import { homeWindows } from "@/lib/owner-home-rules";
 import { rangeOf, rangeQuery } from "@/lib/report-range";
+import { getCementReport } from "@/lib/reports";
 import { getSuppliers } from "@/lib/suppliers";
 import { cn } from "@/lib/utils";
 import { bagsText, formatCount } from "@/lib/words";
@@ -25,32 +28,21 @@ function Tile({ label, value, sub, good }: { label: string; value: string; sub: 
   );
 }
 
-function Row({ href, text, sub, value, risk }: { href: string; text: string; sub?: string; value?: string; risk?: boolean }) {
-  return (
-    <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-2 active:bg-muted">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-base font-semibold [overflow-wrap:anywhere]">{text}</span>
-        {sub && <span className={cn("text-xs", risk ? "font-medium text-rose-600" : "text-muted-foreground")}>{sub}</span>}
-      </span>
-      {value && <span className={cn("tabular shrink-0 text-base font-bold", risk && "text-rose-600")}>{value}</span>}
-      <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground/60" />
-    </Link>
-  );
-}
-
 /** The owner's overview: four numbers for the period, what needs watching, and three balances. */
 export async function Overview({ period }: { period: OverviewPeriod }) {
   const now = new Date();
   const w = homeWindows(now);
   const range = period === "today" ? rangeOf(w.today, w.today) : w.mtd;
 
-  const [p, risk, cashStaff, suppliers, late] = await Promise.all([
+  const [p, risk, cashStaff, suppliers, late, cement] = await Promise.all([
     getOwnerPeriod(range),
     getOwnerRisk(w, now),
     getCashWithStaff(now),
     getSuppliers(),
     getTopOverdue(w),
+    getCementReport(range, "cement"),
   ]);
+  const sellers = topSellers(cement.rows);
 
   const watch = watchRows({
     overdueShops: risk.overdueShops,
@@ -73,13 +65,31 @@ export async function Overview({ period }: { period: OverviewPeriod }) {
       </div>
 
       <section className="flex flex-col gap-2">
+        <HomeHeading>{period === "today" ? "Cement today" : "Cement this month"}</HomeHeading>
+        <div className="flex flex-col divide-y divide-foreground/8 overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-foreground/6">
+          {sellers.map((c) => (
+            <div key={c.key} className="flex flex-col px-4 py-2.5">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">{c.label}</span>
+                <span className="tabular shrink-0 text-base font-bold">{bagsText(c.soldBags)}</span>
+              </span>
+              <CementBar share={c.share} />
+            </div>
+          ))}
+          <Link href={`/reports/cement?${rangeQuery(range)}`} className="flex min-h-12 items-center px-4 text-sm font-semibold text-primary active:bg-muted">
+            {sellers.length === 0 ? "No cement sold. See all cement, brands and types" : "All cement, brands and types"}
+          </Link>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-2">
         <HomeHeading>Watch</HomeHeading>
         {watch.length === 0 ? (
           <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground shadow-card ring-1 ring-foreground/6">Nothing needs you now.</p>
         ) : (
           <RowCard>
             {watch.map((r) => (
-              <Row key={r.key} href={r.href} text={r.text} sub={r.sub} value={r.amountPaise === null ? undefined : money(r.amountPaise)} risk={r.tone === "risk"} />
+              <LinkRow key={r.key} href={r.href} text={r.text} sub={r.sub} value={r.amountPaise === null ? undefined : money(r.amountPaise)} risk={r.tone === "risk"} />
             ))}
           </RowCard>
         )}
@@ -88,9 +98,9 @@ export async function Overview({ period }: { period: OverviewPeriod }) {
       <section className="flex flex-col gap-2">
         <HomeHeading>Balances</HomeHeading>
         <RowCard>
-          <Row href="/ledger" text="Shops owe you" value={short(risk.outstandingPaise)} />
-          <Row href="/suppliers" text={owed.label} value={short(owed.amountPaise)} />
-          <Row
+          <LinkRow href="/ledger" text="Shops owe you" value={short(risk.outstandingPaise)} />
+          <LinkRow href="/suppliers" text={owed.label} value={short(owed.amountPaise)} />
+          <LinkRow
             href="/stock"
             text="Stock value"
             sub={risk.stock.unvaluedBags > 0 ? `${formatCount(risk.stock.unvaluedBags)} bags have no cost` : undefined}

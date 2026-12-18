@@ -118,7 +118,7 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
   const range = reportRange({ from: param(sp.from), to: param(sp.to) });
   const [r, before] = await Promise.all([getSalesReport(range), getSalesReport(previousRange(range))]);
   return (
-    <ReportFrame title="Sales & dispatch" range={range} csvHref={`/reports/sales/csv?${rangeQuery(range)}`}>
+    <ReportFrame title="Sales" range={range} csvHref={`/reports/sales/csv?${rangeQuery(range)}`}>
       <Stats
         items={[
           { label: "Value", value: money(r.valuePaise), compare: compareOf(r.valuePaise, before.valuePaise, money) },

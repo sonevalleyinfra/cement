@@ -15,7 +15,7 @@ export default async function StaffReportPage({ searchParams }: { searchParams: 
   const range = reportRange({ from: param(sp.from), to: param(sp.to) });
   const lines = await getStaffReport(range);
   return (
-    <ReportFrame title="Staff activity" range={range}>
+    <ReportFrame title="Staff work" range={range}>
       {lines.length === 0 ? (
         <EmptyState title="Nothing done" icon={Users} tone="slate" />
       ) : (
