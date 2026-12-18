@@ -97,7 +97,7 @@ export const ACTIVITY_GROUP_LABELS: Record<ActivityGroup, string> = {
   stock: "Stock",
   payments: "Payments",
   suppliers: "Suppliers",
-  masters: "Masters",
+  masters: "Setup",
 };
 
 export function isActivityGroup(value: unknown): value is ActivityGroup {
@@ -209,7 +209,7 @@ const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}
 
 /**
  * One short sentence for one log row, e.g.
- * "Ramesh dispatched 50 bags of Prism Trade OPC 43 to Sharma Traders (₹17,500)".
+ * "Ramesh sent 50 bags of Prism Trade OPC 43 to Sharma Traders (₹17,500)".
  * `names` maps ids to today's names; anything unknown gets a plain word ("a shop").
  */
 export function activitySentence(row: ActivityRow, names: ReadonlyMap<string, string>): string {
@@ -271,7 +271,7 @@ export function activitySentence(row: ActivityRow, names: ReadonlyMap<string, st
         );
       }
       return say(
-        `dispatched ${bags !== null ? `${bagsText(bags)} of ` : ""}${product} to ${shop}${amount !== null ? ` (${rs(amount)})` : ""}${d.shopBlocked === true ? " while the shop is blocked" : ""}`,
+        `sent ${bags !== null ? `${bagsText(bags)} of ` : ""}${product} to ${shop}${amount !== null ? ` (${rs(amount)})` : ""}${d.shopBlocked === true ? " while the shop is blocked" : ""}`,
       );
     }
     case "stock": {

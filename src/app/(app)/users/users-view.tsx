@@ -78,10 +78,11 @@ export function UsersView({
     ...ROLES,
     ...(rows.some((r) => parseRoles(r.role).length === 0) ? ["none" as const] : []),
   ];
-  const count = (t: RoleTab) => usersInTab(rows, t, true).length + usersInTab(rows, t, false).length;
+  const count = (t: RoleTab) => usersInTab(rows, t, showActive).length;
   const [tab, setTab] = useState<RoleTab>("all");
   const [showActive, setShowActive] = useState(true);
   const visible = usersInTab(rows, tab, showActive);
+  const deactivated = usersInTab(rows, "all", false).length;
 
   /** A Deactivate / Reactivate / Delete from the sheet: errors stay in the sheet, success closes it. */
   function sheetAction(run: () => Promise<UserResult>) {
@@ -148,16 +149,9 @@ export function UsersView({
           </button>
         ))}
       </div>
-      <div className="mb-4 grid grid-cols-2 gap-2">
-        {[true, false].map((a) => (
-          <button key={String(a)} type="button" className={tabChip(showActive === a)} onClick={() => setShowActive(a)}>
-            {a ? "Active" : "Deactivated"}
-            <ChipCount n={usersInTab(rows, tab, a).length} on={showActive === a} />
-          </button>
-        ))}
-      </div>
+      {!showActive && <p className="mb-3 px-1 text-sm font-semibold">Deactivated users</p>}
       {visible.length === 0 ? (
-        <EmptyState title="No users" />
+        <EmptyState title={showActive ? "No users" : "No deactivated users"} />
       ) : (
         <ul className="flex flex-col gap-3">
           {visible.map((r, i) => (
@@ -167,26 +161,29 @@ export function UsersView({
                 title={r.name}
                 onClick={() => openSheet(r)}
                 className={r.active ? undefined : "opacity-60"}
-                top={
-                  <>
+                bottom={
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-wrap gap-1">
+                      {parseRoles(r.role).map((x) => (
+                        <span key={x} className={chip}>{roleLabel(x)}</span>
+                      ))}
+                      {!r.active && <StatusChip status="cancelled" label="Deactivated" className="shrink-0" />}
+                    </div>
                     <span className="min-w-0 truncate text-xs text-muted-foreground">
                       {r.email}
                       {r.phone && <span className="tabular"> · {r.phone}</span>}
                     </span>
-                    {!r.active && <StatusChip status="cancelled" label="Deactivated" className="shrink-0" />}
-                  </>
-                }
-                bottom={
-                  <div className="flex flex-wrap gap-1">
-                    {parseRoles(r.role).map((x) => (
-                      <span key={x} className={chip}>{roleLabel(x)}</span>
-                    ))}
                   </div>
                 }
               />
             </li>
           ))}
         </ul>
+      )}
+      {(deactivated > 0 || !showActive) && (
+        <button type="button" className="mt-4 flex h-12 w-full items-center justify-center text-sm font-semibold text-primary" onClick={() => setShowActive(!showActive)}>
+          {showActive ? `Deactivated users (${deactivated})` : "Back to active users"}
+        </button>
       )}
       <PinnedAction>
         <Button onClick={() => openSheet(null)}>Add</Button>
