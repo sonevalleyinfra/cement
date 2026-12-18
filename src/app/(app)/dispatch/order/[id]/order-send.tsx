@@ -3,11 +3,13 @@
 import { Building2, Minus, Plus, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BagsBox } from "@/components/app/bags-box";
 import { FormHint } from "@/components/app/form-hint";
 import { PageHeader } from "@/components/app/page-header";
 import { PinnedAction } from "@/components/app/pinned-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NOT_WHOLE_BAGS } from "@/lib/bags-input";
 import { firstMissing } from "@/lib/form-rules";
 import { isValidIndianMobile, normalizePhone } from "@/lib/phone-rules";
 import type { BoardOrder } from "@/lib/send-goods";
@@ -41,7 +43,13 @@ export function OrderSend({ order, sources }: { order: BoardOrder; sources: Sour
   const submit = useSubmit();
   const [fromKey, setFromKey] = useState(sources[0]?.key ?? "");
   const from = sources.find((s) => s.key === fromKey) ?? null;
-  const [bags, setBags] = useState(() => Math.min(order.left, sources[0]?.bags ?? 0));
+  const [bags, setBagsNumber] = useState(() => Math.min(order.left, sources[0]?.bags ?? 0));
+  // True while the bags box holds something that is not whole bags ("10.5"): refused, never read as 105.
+  const [bagsNotWhole, setBagsNotWhole] = useState(false);
+  function setBags(n: number) {
+    setBagsNotWhole(false);
+    setBagsNumber(n);
+  }
   // The truck that carries bags taken from a godown: typed in (trucks are not fixed).
   const [carrier, setCarrier] = useState({ number: "", driverName: "", driverPhone: "" });
   const { error, setError } = useFormError([fromKey, bags, carrier]);
@@ -56,6 +64,7 @@ export function OrderSend({ order, sources }: { order: BoardOrder; sources: Sour
 
   const hint = firstMissing([
     [!from, "No stock of this cement"],
+    [bagsNotWhole, NOT_WHOLE_BAGS],
     [bags < 1, "Enter the bags"],
     [bags > most, `Only ${bagsText(most)} here`],
     [!isValidVehicleNumber(normalizeVehicleNumber(truck.number)), "Enter the truck number"],
@@ -165,18 +174,18 @@ export function OrderSend({ order, sources }: { order: BoardOrder; sources: Sour
             <StepButton label="Fewer bags" onClick={() => setBags(stepBags(bags, -STEP, most))}>
               <Minus aria-hidden className="size-5" />
             </StepButton>
-            <Input
+            <BagsBox
               aria-label="Bags"
-              inputMode="numeric"
-              value={String(bags)}
-              onChange={(e) => setBags(stepBags(Number(e.target.value.replace(/\D/g, "")) || 0, 0, most))}
+              value={bags}
+              notWhole={bagsNotWhole}
+              onBags={(n) => (n === null ? setBagsNotWhole(true) : setBags(stepBags(n, 0, most)))}
               className="tabular h-12 w-24 border-0 text-center text-2xl font-bold"
             />
             <StepButton label="More bags" onClick={() => setBags(stepBags(bags, STEP, most))}>
               <Plus aria-hidden className="size-5" />
             </StepButton>
           </div>
-          {bags < order.left && bags > 0 && <p className="px-1 text-sm text-muted-foreground">{`${bagsText(order.left - bags)} stay to send later`}</p>}
+          {!bagsNotWhole && bags < order.left && bags > 0 && <p className="px-1 text-sm text-muted-foreground">{`${bagsText(order.left - bags)} stay to send later`}</p>}
         </Step>
       )}
 
@@ -190,7 +199,7 @@ export function OrderSend({ order, sources }: { order: BoardOrder; sources: Sour
             <FormHint>{hint}</FormHint>
           )}
           <Button size="lg" className="w-full" disabled={submit.pending || Boolean(hint)} onClick={save}>
-            {bags > 0 ? `Send ${bagsText(bags)}` : "Send"}
+            {bags > 0 && !bagsNotWhole ? `Send ${bagsText(bags)}` : "Send"}
           </Button>
         </div>
       </PinnedAction>

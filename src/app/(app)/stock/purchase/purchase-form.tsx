@@ -10,6 +10,7 @@ import { PinnedAction } from "@/components/app/pinned-action";
 import { Sheet } from "@/components/app/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cleanBagsText, NOT_WHOLE_BAGS, readBags } from "@/lib/bags-input";
 import { toISTDateKey } from "@/lib/datetime";
 import { firstMissing } from "@/lib/form-rules";
 import { parseRupeesToPaise } from "@/lib/money";
@@ -60,7 +61,7 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
 
   const items = lines.map((l) => ({
     cement: cements.find((c) => c.id === l.productId) ?? null,
-    bags: Number(l.bags || 0),
+    bags: readBags(l.bags) ?? 0,
     costPaise: parseRupeesToPaise(l.cost),
   }));
   const totalBags = items.reduce((sum, i) => sum + i.bags, 0);
@@ -73,6 +74,7 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
     [!isValidIndianMobile(normalizePhone(truck.driverPhone)), "Enter the driver mobile"],
     [items.some((i) => !i.cement), "Pick the cement"],
     [items.length === 2 && items[0].cement?.id === items[1].cement?.id, "Pick two different cements"],
+    [lines.some((l) => readBags(l.bags) === null), NOT_WHOLE_BAGS],
     [items.some((i) => i.bags < 1), "Enter the bags"],
     [items.some((i) => i.costPaise === null || i.costPaise < 1), "Enter the cost of one bag"],
     [from.source === "Other" && !from.otherSource.trim(), "Enter where it came from"],
@@ -248,7 +250,7 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
                     placeholder="Bags"
                     inputMode="numeric"
                     value={line.bags}
-                    onChange={(e) => setLine(index, { bags: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                    onChange={(e) => setLine(index, { bags: cleanBagsText(e.target.value) })}
                     className="tabular pr-12 text-base font-semibold"
                   />
                 </Unit>

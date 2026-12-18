@@ -16,6 +16,7 @@ import { Sheet } from "@/components/app/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cleanBagsText, NOT_WHOLE_BAGS, readBags } from "@/lib/bags-input";
 import { productGroups } from "@/lib/catalogue-rules";
 import { firstMissing } from "@/lib/form-rules";
 import {
@@ -195,17 +196,20 @@ export function NewOrderForm({
   );
 
   const site = deliverTo === "site";
+  // "10.5" is refused, never read as 105 (bags-input.ts).
+  const bagCount = readBags(bags) ?? 0;
   const hint = firstMissing([
     [!retailerId, "Pick a shop"],
     [!productId, "Pick the cement"],
-    [Number(bags || 0) <= 0, "Enter the bags"],
+    [readBags(bags) === null, NOT_WHOLE_BAGS],
+    [bagCount <= 0, "Enter the bags"],
     [site && !siteAddress.trim(), "Enter the site address"],
     [site && !receiverPhone.trim(), "Enter the receiver's phone"],
   ]);
 
   // "25 bags × ₹350 = ₹8,750" above the button, to catch a typing slip before the order is placed.
   const typedRate = askRate ? checkRateInput(rate) : null;
-  const sum = typedRate?.ok ? orderSumText(Number(bags || 0), typedRate.paise) : null;
+  const sum = typedRate?.ok ? orderSumText(bagCount, typedRate.paise) : null;
 
   function submit() {
     clearError();
@@ -214,7 +218,7 @@ export function NewOrderForm({
         placeOrder({
           retailerId,
           productId,
-          bags: Number(bags || 0),
+          bags: bagCount,
           rateRupees: askRate ? rate : undefined,
           deliverTo,
           siteAddress: site ? siteAddress : "",
@@ -257,7 +261,7 @@ export function NewOrderForm({
 
       <div className="flex flex-col gap-1">
         <SelectField label="Cement" value={productId ?? ""} onChange={setProductId} groups={productGroups(products)} placeholder="Pick cement" />
-        {askRate && productId && <StockHintLine stockBags={current?.stockBags ?? null} bags={Number(bags || 0)} />}
+        {askRate && productId && <StockHintLine stockBags={current?.stockBags ?? null} bags={bagCount} />}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -269,7 +273,7 @@ export function NewOrderForm({
           pattern="[0-9]*"
           placeholder="Enter number of bags"
           value={bags}
-          onChange={(e) => setBags(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => setBags(cleanBagsText(e.target.value))}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}

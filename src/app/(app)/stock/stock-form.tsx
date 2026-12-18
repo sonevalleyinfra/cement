@@ -14,6 +14,7 @@ import { TextLink } from "@/components/app/text-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cleanBagsText, NOT_WHOLE_BAGS, readBags } from "@/lib/bags-input";
 import { CHANNEL_LABELS, PRODUCT_CHANNELS, hasManyBrands, startBrand, type ProductChannel } from "@/lib/catalogue-rules";
 import { toISTDateKey } from "@/lib/datetime";
 import { firstMissing } from "@/lib/form-rules";
@@ -187,7 +188,8 @@ export function StockForm({
   const gradeId = product?.gradeId ?? "";
   const typeId = lists.grades.find((g) => g.id === gradeId)?.typeId ?? lists.types[0]?.id ?? "";
   const current = product ? (balances.find((b) => b.productId === product.id && b.placeKey === place)?.bags ?? 0) : 0;
-  const bags = Number(digits || 0);
+  // "10.5" is refused, never read as 105 (bags-input.ts).
+  const bags = readBags(digits) ?? 0;
   const costPaise = parseRupeesToPaise(costText);
   const costOk = costPaise !== null && costPaise >= 1;
 
@@ -202,7 +204,7 @@ export function StockForm({
     null;
   const gradeId2 = product2?.gradeId ?? "";
   const typeId2 = lists.grades.find((g) => g.id === gradeId2)?.typeId ?? lists.types[0]?.id ?? "";
-  const bags2 = Number(digits2 || 0);
+  const bags2 = readBags(digits2) ?? 0;
   const costPaise2 = parseRupeesToPaise(costText2);
   const costOk2 = costPaise2 !== null && costPaise2 >= 1;
 
@@ -224,6 +226,7 @@ export function StockForm({
     [purchase && !isValidIndianMobile(normalizePhone(truck.driverPhone)), "Enter the driver mobile (10 digits)"],
     [purchase && !invoiceNo.trim(), "Enter the invoice no."],
     [purchase && !invoiceDate, "Pick the invoice date"],
+    [readBags(digits) === null || (purchase && hasSecondProduct && readBags(digits2) === null), NOT_WHOLE_BAGS],
     [bags === 0, purchase && hasSecondProduct ? "Enter bags for Product 1" : "Enter the bags"],
     [why !== null, why ?? ""],
     [purchase && !costOk, purchase && hasSecondProduct ? "Enter cost per bag for Product 1" : "Enter the cost per bag"],
@@ -492,7 +495,7 @@ export function StockForm({
                   pattern="[0-9]*"
                   placeholder="e.g. 200"
                   value={digits}
-                  onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(e) => setDigits(cleanBagsText(e.target.value))}
                   autoComplete="off"
                   className="h-11 font-semibold"
                 />
@@ -574,7 +577,7 @@ export function StockForm({
                     pattern="[0-9]*"
                     placeholder="e.g. 200"
                     value={digits2}
-                    onChange={(e) => setDigits2(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onChange={(e) => setDigits2(cleanBagsText(e.target.value))}
                     autoComplete="off"
                     className="h-11 font-semibold"
                   />
@@ -674,7 +677,7 @@ export function StockForm({
             pattern="[0-9]*"
             placeholder="Enter bags (e.g. 200)"
             value={digits}
-            onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(e) => setDigits(cleanBagsText(e.target.value))}
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}

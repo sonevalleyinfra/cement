@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { firstMissing } from "@/lib/form-rules";
+import { parseOpeningAmount } from "@/lib/ledger-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { setOpeningBalance } from "../actions";
 
@@ -14,18 +15,21 @@ import { setOpeningBalance } from "../actions";
 export function OpeningForm({ retailerId, onDone }: { retailerId: string; onDone: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [digits, setDigits] = useState("");
+  const [amount, setAmount] = useState("");
   const [owes, setOwes] = useState(true);
-  const { error, setError, clearError } = useFormError([digits, owes]);
-  const hint = firstMissing([[Number(digits || 0) === 0, "Enter the amount"]]);
+  const { error, setError, clearError } = useFormError([amount, owes]);
+  const hint = firstMissing([
+    [amount.trim() === "", "Enter the amount"],
+    [parseOpeningAmount(amount) === null, "Enter a valid amount, e.g. 1500 or 1500.50"],
+  ]);
 
   function submit() {
     clearError();
     start(async () => {
-      const res = await setOpeningBalance({ retailerId, rupeeDigits: digits, owes });
+      const res = await setOpeningBalance({ retailerId, amount, owes });
       if (res.ok) {
         clearError();
-        setDigits("");
+        setAmount("");
         onDone();
         router.refresh();
       } else setError(res.error);
@@ -47,11 +51,10 @@ export function OpeningForm({ retailerId, onDone }: { retailerId: string; onDone
         <Input
           id="opening-amount"
           type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
+          inputMode="decimal"
           placeholder="Enter opening amount"
-          value={digits}
-          onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").slice(0, 9))}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.slice(0, 16))}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
