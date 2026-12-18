@@ -37,9 +37,10 @@ import {
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
   type ShopCategory,
-  shopCategoryOf,
 } from "@/lib/shop-lists";
+import { shopRowSub } from "@/lib/shop-row-rules";
 import { ADDRESS_MAX, cleanGeo, geoErrorText, mapUrl, OWNER_NAME_MAX } from "@/lib/shop-master-rules";
+import { CallButton } from "@/components/app/call-button";
 import { cn } from "@/lib/utils";
 import { useFormError } from "@/lib/use-form-error";
 import { addRetailer, saveShop, setRetailerActive } from "./actions";
@@ -61,6 +62,8 @@ type Row = {
   areaName: string;
   /** Admin only: what the shop owes now (paise, 0 when nothing); null for everyone else. */
   duesPaise: number | null;
+  /** Admin only: days the oldest unpaid bill is past its terms (0 = not late). */
+  lateDays: number;
   pincode: string | null;
   lat: number | null;
   lng: number | null;
@@ -178,7 +181,7 @@ export function RetailersView({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Retailers & Customers" back={fromHome ? "/retailers" : back} />
+      <PageHeader title="Shops" back={fromHome ? "/retailers" : back} />
 
       {hasScopeTabs && (
         <div className="grid grid-cols-2 gap-2">
@@ -210,12 +213,12 @@ export function RetailersView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search name, phone or place"
-          aria-label="Search retailers"
+          aria-label="Search shops"
           autoComplete="off"
         />
       )}
       {scoped.length === 0 ? (
-        <EmptyState title={fromHome ? "None left" : mineView ? "No shops assigned" : "No retailers"} />
+        <EmptyState title={fromHome ? "None left" : mineView ? "No shops assigned" : "No shops"} />
       ) : shown.length === 0 ? (
         <EmptyState
           title="No match"
@@ -233,124 +236,22 @@ export function RetailersView({
           }
         />
       ) : (
-        <ul className="flex flex-col gap-3">
-          {shown.map((r) => (
-            <li key={r.id}>
-              <div
-                className={cn(
-                  "group rounded-3xl border border-border/70 bg-card p-4 shadow-xs space-y-3 transition-colors hover:bg-muted/40",
-                  !r.active && "opacity-60",
-                )}
-              >
-                <div
-                  className="flex justify-between items-start cursor-pointer"
-                  onClick={() => setDetailId(r.id)}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-muted-foreground">
-                        {SHOP_CATEGORY_LABELS[shopCategoryOf(r.category)]}
-                        {!canHaveShopLogin(r.category) && " · No login"}
-                      </span>
-                      {!r.active && <StatusChip status="cancelled" label="Off" />}
-                    </div>
-                    <h3 className="mt-0.5 text-base font-black text-foreground group-hover:text-primary transition-colors">
-                      {r.name}
-                    </h3>
-                    <span className="text-xs text-muted-foreground">
-                      {[r.ownerName, r.place, r.areaName].filter(Boolean).join(" · ")}
-                    </span>
-                  </div>
-                  {r.duesPaise !== null && (
-                    <div className="text-right">
-                      <span
-                        className={cn(
-                          "text-base font-black",
-                          r.duesPaise > 0
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-emerald-600 dark:text-emerald-400",
-                        )}
-                      >
-                        {formatINR(Math.abs(r.duesPaise), { hidePaise: true })}
-                      </span>
-                      <span className="block text-[10px] font-bold uppercase text-muted-foreground">
-                        {r.duesPaise > 0 ? "Balance Due" : "Advance"}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Credit limit progress bar if limit is set and shop owes dues */}
-                {r.credit?.limitPaise && r.credit.limitPaise > 0 && r.duesPaise !== null && r.duesPaise > 0 && (
-                  <div className="cursor-pointer" onClick={() => setDetailId(r.id)}>
-                    <div className="flex justify-between text-[11px] text-muted-foreground mb-1">
-                      <span>Credit Limit: {formatINR(r.credit.limitPaise, { hidePaise: true })}</span>
-                      <span className="font-bold text-foreground">
-                        {Math.min(100, Math.round((r.duesPaise / r.credit.limitPaise) * 100))}% used
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all",
-                          r.duesPaise / r.credit.limitPaise > 0.9
-                            ? "bg-rose-500"
-                            : r.duesPaise / r.credit.limitPaise > 0.7
-                              ? "bg-amber-500"
-                              : "bg-emerald-500",
-                        )}
-                        style={{
-                          width: `${Math.min(100, Math.round((r.duesPaise / r.credit.limitPaise) * 100))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* 3 Direct Actions Bar on card (Call, Collect, + Order) */}
-                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/50 text-xs">
-                  <a
-                    href={`tel:${r.phone}`}
-                    className="inline-flex min-h-10 items-center justify-center rounded-xl bg-muted/60 hover:bg-muted font-bold text-foreground transition-all active:scale-95"
-                  >
-                    📞 Call
-                  </a>
-                  {canRecordPayment && r.active ? (
-                    <Link
-                      href={`/receipts/new?retailer=${r.id}`}
-                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/20 hover:bg-emerald-500/25 font-bold text-emerald-700 dark:text-emerald-400 transition-all active:scale-95"
-                    >
-                      💰 Collect
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDetailId(r.id)}
-                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-muted/40 font-bold text-muted-foreground"
-                    >
-                      Details
-                    </button>
-                  )}
-                  {canOrder && r.active ? (
-                    <Link
-                      href={`/orders/new?retailer=${r.id}`}
-                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold shadow-xs transition-all active:scale-95"
-                    >
-                      🛒 + Order
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDetailId(r.id)}
-                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-muted/40 font-bold text-muted-foreground"
-                    >
-                      Manage
-                    </button>
-                  )}
-                </div>
-              </div>
-            </li>
-          ))}
+        <ul className="flex flex-col divide-y divide-foreground/8 overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-foreground/6">
+          {shown.map((r) => {
+            const sub = shopRowSub({ place: r.place, ownerName: r.ownerName, duesPaise: r.duesPaise, lateDays: r.lateDays, creditStatus: r.credit?.status ?? null });
+            return (
+              <li key={r.id} className={cn("flex items-center gap-1 pr-2", !r.active && "opacity-60")}>
+                <button type="button" className="flex min-h-16 min-w-0 flex-1 flex-col justify-center px-4 py-2 text-left active:bg-muted" onClick={() => setDetailId(r.id)}>
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">{r.name}</span>
+                    {!r.active && <StatusChip status="cancelled" label="Off" />}
+                  </span>
+                  {sub.text && <span className={cn("text-xs", sub.risk ? "font-medium text-rose-600" : "text-muted-foreground")}>{sub.text}</span>}
+                </button>
+                <CallButton phone={r.phone} shop={r.name} className="rounded-full bg-muted text-foreground" />
+              </li>
+            );
+          })}
         </ul>
       )}
       {canEdit && (
@@ -373,7 +274,7 @@ export function RetailersView({
           />
         )}
       </Sheet>
-      <Sheet open={adding} onOpenChange={setAdding} title="New retailer / customer">
+      <Sheet open={adding} onOpenChange={setAdding} title="New shop">
         {adding && <AddShop salesReps={salesReps ?? []} onDone={() => setAdding(false)} />}
       </Sheet>
     </div>

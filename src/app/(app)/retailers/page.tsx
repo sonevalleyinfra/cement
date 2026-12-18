@@ -5,6 +5,7 @@ import { creditChangeParts } from "@/lib/credit-rules";
 import { formatDateTime } from "@/lib/datetime";
 import { hasNoLimit, NO_LIMIT_FILTER, NO_REP_FILTER, needsSalesRep } from "@/lib/home-rules";
 import { getAllBalances } from "@/lib/ledger";
+import { getOverdueRows } from "@/lib/overdue";
 import { duesFrom } from "@/lib/ledger-rules";
 import { hasScopeTabs, parseRetailerScope } from "@/lib/order-filter-rules";
 import { can, rolesFor } from "@/lib/permissions";
@@ -48,7 +49,7 @@ export default async function RetailersPage({
     })
     .from(creditLimitChanges)
     .as("ranked");
-  const [rows, people, areaRows, history, balances] = await Promise.all([
+  const [rows, people, areaRows, history, balances, overdue] = await Promise.all([
     db
       .select({
         id: retailers.id,
@@ -95,7 +96,10 @@ export default async function RetailersPage({
       : Promise.resolve([]),
     // Dues, for admin's "Turn off" and sales person change (never sent to roles that cannot see the ledger).
     canEdit && canSeeCredit ? getAllBalances() : Promise.resolve([]),
+    // How late each shop is, for the red "late N days" on admin's list.
+    canEdit && canSeeCredit ? getOverdueRows() : Promise.resolve([]),
   ]);
+  const lateDays = new Map(overdue.filter((o) => o.overduePaise > 0).map((o) => [o.retailerId, o.daysPastTerms]));
   const dues = new Map(balances.map((b) => [b.retailerId, duesFrom(b.balancePaise)]));
   const areaNames = new Map(areaRows.map((a) => [a.id, a.name]));
   const names = new Map(people.map((u) => [u.id, u.name]));
@@ -109,6 +113,7 @@ export default async function RetailersPage({
       loginName: r.userId ? (names.get(r.userId) ?? "") : "",
       areaName: r.areaId ? (areaNames.get(r.areaId) ?? "") : "",
       duesPaise: canEdit && canSeeCredit ? (dues.get(r.id) ?? 0) : null,
+      lateDays: lateDays.get(r.id) ?? 0,
       // Credit terms are not sent at all to roles that may not see them.
       credit: canSeeCredit
         ? { limitPaise: creditLimitPaise, creditDays, status: isCreditStatus(creditStatus) ? creditStatus : "ok" }
