@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reportRange } from "./report-range";
-import { buildStatement, byDay, byMoment } from "./statement-rules";
+import { buildStatement, byDay, byMoment, retailerEntrySide } from "./statement-rules";
 
 type Row = { amountPaise: number; at: string };
 const range = reportRange({ from: "2026-10-02", to: "2026-10-05" });
@@ -67,5 +67,31 @@ describe("byDay", () => {
   it("compares calendar days, both ends included", () => {
     const p = byDay({ from: "2026-10-02", to: "2026-10-05" });
     expect(["2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06"].map(p)).toEqual(["before", "in", "in", "after"]);
+  });
+});
+
+describe("retailerEntrySide", () => {
+  type K = { kind: string; amountPaise: number; at: string };
+  const kpos = (r: K) => at(r.at);
+
+  it("puts a reversed payment against Paid and a return against Billed", () => {
+    // The beta-test shop: 60 bags sent, paid in cash, payment reversed, 10 bags returned.
+    const rows: K[] = [
+      { kind: "order_debit", amountPaise: 2104500, at: "2026-10-03T05:00:00Z" },
+      { kind: "receipt_credit", amountPaise: -2500050, at: "2026-10-03T06:00:00Z" },
+      { kind: "receipt_reversal", amountPaise: 2500050, at: "2026-10-03T07:00:00Z" },
+      { kind: "dispatch_reversal", amountPaise: -350750, at: "2026-10-03T08:00:00Z" },
+    ];
+    const s = buildStatement(rows, kpos, retailerEntrySide);
+    expect(s.debitsPaise).toBe(1753750);
+    expect(s.creditsPaise).toBe(0);
+    expect(s.closingPaise).toBe(1753750);
+    expect(s.reconciles).toBe(true);
+  });
+
+  it("sorts opening and adjustments by sign", () => {
+    expect(retailerEntrySide({ kind: "adjustment", amountPaise: 500 })).toBe("debit");
+    expect(retailerEntrySide({ kind: "adjustment", amountPaise: -500 })).toBe("credit");
+    expect(retailerEntrySide({ kind: "opening", amountPaise: -500 })).toBe("credit");
   });
 });

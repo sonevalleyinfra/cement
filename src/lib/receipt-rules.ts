@@ -114,8 +114,9 @@ export function paidByLabel(mode: string, onlineMethod: string | null | undefine
 export type PaymentLine = { text: string; tone: "muted" | "wait" | "good" | "bad" };
 
 /**
- * The small line under the shop name on the Payments list. Cash needs no status, so it shows the
- * day ("Cash · 16 Dec"); every other payment shows where it stands ("UPI · Confirmed").
+ * The small line under the shop name on the Payments list: how, the day, and where it stands.
+ * Cash that is simply received needs no status ("Cash · 16 Dec"); every other payment adds it
+ * ("UPI · 6 Nov · Confirmed"). The day is always there (beta test: confirmed rows had no date).
  */
 export function paymentRowLine(r: { mode: string; onlineMethod?: string | null; status: string }, day: string): PaymentLine {
   const how = paidByLabel(r.mode, r.onlineMethod);
@@ -123,13 +124,13 @@ export function paymentRowLine(r: { mode: string; onlineMethod?: string | null; 
     case "received":
       return { text: `${how} · ${day}`, tone: "muted" };
     case "unverified":
-      return { text: `${how} · To check`, tone: "wait" };
+      return { text: `${how} · ${day} · To check`, tone: "wait" };
     case "verified":
-      return { text: `${how} · Confirmed`, tone: "good" };
+      return { text: `${how} · ${day} · Confirmed`, tone: "good" };
     case "rejected":
-      return { text: `${how} · Not received`, tone: "bad" };
+      return { text: `${how} · ${day} · Not received`, tone: "bad" };
     case "reversed":
-      return { text: `${how} · Reversed`, tone: "bad" };
+      return { text: `${how} · ${day} · Reversed`, tone: "bad" };
     default:
       return { text: `${how} · ${day}`, tone: "muted" };
   }

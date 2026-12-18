@@ -40,7 +40,7 @@ import {
 import { buildPurchaseReport, type PurchaseReport, type RawPurchaseRow, type RawTruckDispatchEvent, type RawTruckMovementEvent } from "@/lib/purchase-report";
 import { getVehicleInflowOrigins } from "@/lib/truck-origins";
 import { cashByPerson, onlineWaiting, paymentsByMode, staffActivity } from "@/lib/staff-report";
-import { buildStatement, byDay, byMoment } from "@/lib/statement-rules";
+import { buildStatement, byDay, byMoment, retailerEntrySide } from "@/lib/statement-rules";
 import { placeFlows, stockFlows, stockNow, totalFlow, totalPlaceFlow } from "@/lib/stock-report";
 import { balancesByBrand } from "@/lib/supplier-rules";
 import { getSuppliers } from "@/lib/suppliers";
@@ -212,7 +212,7 @@ export async function getRetailerStatement(retailerId: string, range: ReportRang
     .where(eq(ledgerEntries.retailerId, retailerId))
     .orderBy(asc(ledgerMomentSql), asc(ledgerEntries.id));
   const at = byMoment(range);
-  return buildStatement(rows, (r) => at(r.createdAt));
+  return buildStatement(rows, (r) => at(r.createdAt), retailerEntrySide);
 }
 
 /** One brand's supplier account statement for the range (by entry date). */

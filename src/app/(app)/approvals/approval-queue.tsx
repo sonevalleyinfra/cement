@@ -215,7 +215,7 @@ function OrderToDecide({
             <ReasonPicker action="override" label="Why approve anyway?" code={overCode} onCodeChange={setOverCode} note={overNote} onNoteChange={setOverNote} disabled={pending} showHint={false} />
           )}
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-          <FormHint>{missing}</FormHint>
+          <FormHint reserve>{missing}</FormHint>
           <div className="grid grid-cols-2 gap-3">
             <Button variant="outline" size="lg" onClick={back} disabled={pending}>
               Back

@@ -83,7 +83,7 @@ describe("retailer scoping", () => {
 
 describe("cancelledNote", () => {
   it("says how many bags went out before the rest was cancelled", () => {
-    expect(cancelledNote("cancelled", 100, 40)).toBe("40 of 100 bags dispatched");
+    expect(cancelledNote("cancelled", 100, 40)).toBe("40 bags sent · 60 cancelled");
   });
   it("is empty when nothing was sent or the order is not cancelled", () => {
     expect(cancelledNote("cancelled", 100, 0)).toBeNull();

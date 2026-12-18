@@ -23,10 +23,19 @@ export type Statement<T> = {
   reconciles: boolean;
 };
 
-/** Builds the statement. `rows` must be oldest first; `position` says where each row falls. */
+/** Which total a row counts in: "debit" (Billed) or "credit" (Paid / credited). */
+export type StatementSide = "debit" | "credit";
+
+/**
+ * Builds the statement. `rows` must be oldest first; `position` says where each row falls.
+ * `side` puts a row in Billed or Paid; by default a plus row is billed and a minus row is paid.
+ * A correction belongs with what it corrects: a reversed payment lowers Paid, it is not a new bill
+ * (beta test, Dec 2026: "Billed ₹46,045.50" for ₹17,537.50 of goods). See `retailerEntrySide`.
+ */
 export function buildStatement<T extends { amountPaise: number }>(
   rows: readonly T[],
   position: (row: T) => Position,
+  side: (row: T) => StatementSide = (r) => (r.amountPaise > 0 ? "debit" : "credit"),
 ): Statement<T> {
   let opening = 0;
   let upToEnd = 0;
@@ -41,7 +50,7 @@ export function buildStatement<T extends { amountPaise: number }>(
     if (where === "before") opening += r.amountPaise;
     else {
       inside.push(r);
-      if (r.amountPaise > 0) debits += r.amountPaise;
+      if (side(r) === "debit") debits += r.amountPaise;
       else credits += r.amountPaise;
     }
   }
@@ -59,6 +68,16 @@ export function buildStatement<T extends { amountPaise: number }>(
     closingPaise: closing,
     reconciles: closing === upToEnd && running === closing,
   };
+}
+
+/**
+ * A shop's ledger row in its statement: goods sent and goods returned are Billed (a return lowers it);
+ * payments and reversed payments are Paid (a reversal lowers it). Opening and adjustments go by sign.
+ */
+export function retailerEntrySide(row: { kind: string; amountPaise: number }): StatementSide {
+  if (row.kind === "order_debit" || row.kind === "dispatch_reversal") return "debit";
+  if (row.kind === "receipt_credit" || row.kind === "receipt_reversal") return "credit";
+  return row.amountPaise > 0 ? "debit" : "credit";
 }
 
 /** Where a row with an exact moment falls (retailer ledger: `createdAt`). */

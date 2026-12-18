@@ -242,6 +242,11 @@ describe("orderRowTag", () => {
     expect(orderRowTag(status, rate, nobody)).toEqual({ label, tone });
   });
 
+  it("calls a cancelled order with bags sent Closed, not Cancelled", () => {
+    expect(orderRowTag("cancelled", 35000, nobody, 50)).toEqual({ label: "Closed", tone: "dispatched" });
+    expect(orderRowTag("cancelled", 35000, nobody, 0)).toEqual({ label: "Cancelled", tone: "cancelled" });
+  });
+
   it("names the viewer's own next job", () => {
     expect(orderRowTag("placed", null, { ...nobody, canFillRate: true }).label).toBe("Add rate");
     expect(orderRowTag("placed", 35000, { ...nobody, canApprove: true }).label).toBe("To approve");

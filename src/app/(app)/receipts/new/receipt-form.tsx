@@ -472,9 +472,8 @@ export function ReceiptForm({
         )}
       </section>
 
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <PinnedAction>
-        <FormHint>{hint}</FormHint>
+        {error ? <p role="alert" className="mb-2 text-center text-sm font-medium text-destructive">{error}</p> : <FormHint>{hint}</FormHint>}
         <Button type="button" size="lg" disabled={!canSave} onClick={submit}>
           {saving
             ? "Saving…"

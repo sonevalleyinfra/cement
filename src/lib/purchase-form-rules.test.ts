@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { purchaseButtonLabel, purchaseDefaults, rupeesBoxText, shortSources, splitSource } from "./purchase-form-rules";
+import { purchaseButtonLabel, purchaseDefaults, rupeesBoxText, shortSources, splitSource, purchaseTotalText } from "./purchase-form-rules";
 
 describe("purchaseDefaults", () => {
   it("keeps the newest cost of each cement and the newest source", () => {
@@ -69,5 +69,19 @@ describe("purchaseButtonLabel", () => {
   });
   it("is plain before bags are typed", () => {
     expect(purchaseButtonLabel(0)).toBe("Add purchase");
+  });
+});
+
+describe("purchaseTotalText", () => {
+  it("shows bags × cost = bill for one cement", () => {
+    expect(purchaseTotalText([{ bags: 300, costPaise: 25500 }])).toBe("300 bags × ₹255 = ₹76,500");
+  });
+  it("adds up two cements, in paise", () => {
+    expect(purchaseTotalText([{ bags: 500, costPaise: 26550 }, { bags: 200, costPaise: 25500 }])).toBe("Bill ₹1,83,750");
+  });
+  it("waits until every line has bags and a cost", () => {
+    expect(purchaseTotalText([{ bags: 0, costPaise: 25500 }])).toBeNull();
+    expect(purchaseTotalText([{ bags: 300, costPaise: null }])).toBeNull();
+    expect(purchaseTotalText([])).toBeNull();
   });
 });

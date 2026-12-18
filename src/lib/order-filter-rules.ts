@@ -169,11 +169,14 @@ export type OrderRowTag = { label: string; tone: OrderStatus };
  * The coloured tag on an order's row. It names the viewer's own next job when there is one
  * ("Add rate", "To approve", "To send"), else where the order stands in plain words.
  * A status the app does not know shows as it is, in grey.
+ * A cancelled order that had bags sent (`sentBags` > 0) shows "Closed", not "Cancelled": those bags
+ * were delivered and billed, only the rest was cancelled (beta test, Dec 2026).
  */
 export function orderRowTag(
   status: string,
   ratePaise: number | null,
   viewer: { canFillRate: boolean; canApprove: boolean; canDispatch: boolean },
+  sentBags = 0,
 ): OrderRowTag {
   if (!isOrderStatus(status)) return { label: status, tone: "cancelled" };
   switch (status) {
@@ -189,7 +192,7 @@ export function orderRowTag(
     case "rejected":
       return { label: "Rejected", tone: "rejected" };
     case "cancelled":
-      return { label: "Cancelled", tone: "cancelled" };
+      return sentBags > 0 ? { label: "Closed", tone: "dispatched" } : { label: "Cancelled", tone: "cancelled" };
   }
 }
 

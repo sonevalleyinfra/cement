@@ -133,7 +133,7 @@ export function ReasonAction({
         </div>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <FormHint>{hint}</FormHint>
+      <FormHint reserve>{hint}</FormHint>
       <div className="grid grid-cols-2 gap-2">
         <Button
           variant="outline"

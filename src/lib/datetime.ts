@@ -28,6 +28,16 @@ export function formatDateTime(date: Date | string | number): string {
   return dateTimeFormatter.format(new Date(date));
 }
 
+const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  timeStyle: "short",
+  timeZone: TIME_ZONE,
+});
+
+/** → "1:30 am" (IST), for a time on its own line under the date. */
+export function formatTime(date: Date | string | number): string {
+  return timeFormatter.format(new Date(date));
+}
+
 /** The calendar date in India as "YYYY-MM-DD" (handy for daily reports). */
 export function toISTDateKey(date: Date | string | number): string {
   // en-CA formats dates as YYYY-MM-DD.

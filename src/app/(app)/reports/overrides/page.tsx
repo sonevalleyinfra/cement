@@ -22,7 +22,7 @@ export default async function OverridesReportPage({ searchParams }: { searchPara
       <Stats
         items={[
           { label: "Overrides", value: num(total.count) },
-          { label: "Over limit", value: money(total.overLimitPaise) },
+          { label: "Of these orders, over limit", value: money(total.overLimitPaise) },
           { label: "Order value", value: money(total.orderPaise) },
         ]}
       />
@@ -54,7 +54,7 @@ export default async function OverridesReportPage({ searchParams }: { searchPara
                     </div>
                     {r.overLimitPaise > 0 && (
                       <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Over by</dt>
+                        <dt className="text-muted-foreground">Part over limit</dt>
                         <dd className="font-medium text-risk-foreground">{money(r.overLimitPaise)}</dd>
                       </div>
                     )}

@@ -173,7 +173,7 @@ function Approve({ orderId, ratePaise }: { orderId: string; ratePaise: number })
       {error && <p className="text-sm text-destructive">{error}</p>}
       <PinnedAction>
         <div className="flex flex-col gap-1">
-          <FormHint>{missing}</FormHint>
+          <FormHint reserve>{missing}</FormHint>
           <Button onClick={approve} disabled={pending || missing !== null}>
             {overriding ? "Approve anyway" : "Approve"}
           </Button>
@@ -205,7 +205,7 @@ function RejectForm({ orderId, ratePaise, onClose }: { orderId: string; ratePais
         showHint={false}
       />
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <FormHint>{missing}</FormHint>
+      <FormHint reserve>{missing}</FormHint>
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" onClick={onClose} disabled={pending}>
           Back
