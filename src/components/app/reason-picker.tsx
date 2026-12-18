@@ -83,7 +83,7 @@ export function ReasonPicker({
         maxLength={MAX_REASON_NOTE}
         disabled={disabled}
       />
-      {showHint && <FormHint>{reasonHint(action, code, note)}</FormHint>}
+      {showHint && <FormHint reserve>{reasonHint(action, code, note)}</FormHint>}
     </div>
   );
 }

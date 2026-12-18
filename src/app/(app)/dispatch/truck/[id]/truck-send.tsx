@@ -82,7 +82,7 @@ export function TruckSend({
     [picked.some((o) => notWhole[o.id]), NOT_WHOLE_BAGS],
     [!plan.ok, plan.ok ? "" : plan.error],
     [drops.length > 0 && needsDriver && !driver.name.trim(), "Enter the driver name"],
-    [drops.length > 0 && needsDriver && !isValidIndianMobile(normalizePhone(driver.phone)), "Enter the driver mobile"],
+    [drops.length > 0 && needsDriver && !isValidIndianMobile(normalizePhone(driver.phone)), "Enter the driver mobile (10 digits)"],
   ]);
 
   /** How many bags of this order's cement are still free on the truck (not counting this order). */

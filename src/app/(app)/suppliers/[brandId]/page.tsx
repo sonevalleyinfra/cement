@@ -43,7 +43,7 @@ export default async function SupplierAccountPage({ params }: { params: Promise<
       <PageHeader title={`${brand.name} account`} back={suppliers.length > 1 ? "/suppliers" : "/more"} />
       <div className="rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
         <div className="text-xs text-muted-foreground">{big.text}</div>
-        <div className="tabular text-3xl font-bold">{formatINR(big.amountPaise)}</div>
+        <div className="tabular text-3xl font-bold">{formatINR(big.amountPaise, { hidePaise: true })}</div>
       </div>
       <SupplierActions brandId={brand.id} brandName={brand.name} hasOpening={hasOpening} today={toISTDateKey(new Date())}>
         {rows.length === 0 ? (
@@ -61,7 +61,7 @@ export default async function SupplierAccountPage({ params }: { params: Promise<
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold">{supplierKindLabel(e.kind)}</span>
                     <span className={`tabular text-sm font-semibold ${e.amountPaise < 0 ? "text-green-700" : ""}`}>
-                      {formatINR(e.amountPaise)}
+                      {formatINR(e.amountPaise, { hidePaise: true })}
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">

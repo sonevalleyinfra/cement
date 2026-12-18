@@ -121,7 +121,7 @@ function ReverseForm({ target, left, onDone }: { target: ReverseTarget; left: nu
           showHint={false}
         />
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <FormHint>{hint}</FormHint>
+        <FormHint reserve>{hint}</FormHint>
       </ConfirmStep>
     </div>
   );

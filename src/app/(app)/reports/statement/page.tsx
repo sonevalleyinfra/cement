@@ -2,7 +2,7 @@ import { BookOpen } from "lucide-react";
 import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { ShopPicker } from "@/components/app/shop-picker";
-import { formatDate, formatDateTime } from "@/lib/datetime";
+import { formatDate, formatTime } from "@/lib/datetime";
 import { isUuid } from "@/lib/ids";
 import { ledgerEntryLabel } from "@/lib/ledger-view-rules";
 import { rolesFor } from "@/lib/permissions";
@@ -50,8 +50,10 @@ export default async function RetailerStatementPage({ searchParams }: { searchPa
             rows={[
               ["", "Opening", "", money(s.openingPaise)],
               ...s.entries.map((e) => [
-                <span key="d" className="text-xs font-normal">
-                  {e.backdated ? formatDate(e.createdAt) : formatDateTime(e.createdAt)}
+                // Date, then time on its own line: one long "18 Dec 2026, 4:31 pm" wrapped onto 5 lines on a phone.
+                <span key="d" className="flex flex-col text-xs font-normal whitespace-nowrap">
+                  <span>{formatDate(e.createdAt)}</span>
+                  {!e.backdated && <span className="text-muted-foreground">{formatTime(e.createdAt)}</span>}
                 </span>,
                 <span key="k" className="flex flex-col">
                   <span>{ledgerEntryLabel(e.kind, e.amountPaise)}</span>

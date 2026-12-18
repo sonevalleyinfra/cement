@@ -401,10 +401,10 @@ describe("payments list lines", () => {
   });
   it("cash shows the day, other payments show where they stand", () => {
     expect(paymentRowLine({ mode: "cash", status: "received" }, "16 Dec")).toEqual({ text: "Cash · 16 Dec", tone: "muted" });
-    expect(paymentRowLine({ mode: "online", onlineMethod: "bank", status: "unverified" }, "17 Dec")).toEqual({ text: "Bank · To check", tone: "wait" });
-    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "verified" }, "6 Nov")).toEqual({ text: "UPI · Confirmed", tone: "good" });
-    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "rejected" }, "6 Nov")).toEqual({ text: "UPI · Not received", tone: "bad" });
-    expect(paymentRowLine({ mode: "cash", status: "reversed" }, "6 Nov")).toEqual({ text: "Cash · Reversed", tone: "bad" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "bank", status: "unverified" }, "17 Dec")).toEqual({ text: "Bank · 17 Dec · To check", tone: "wait" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "verified" }, "6 Nov")).toEqual({ text: "UPI · 6 Nov · Confirmed", tone: "good" });
+    expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: "rejected" }, "6 Nov")).toEqual({ text: "UPI · 6 Nov · Not received", tone: "bad" });
+    expect(paymentRowLine({ mode: "cash", status: "reversed" }, "6 Nov")).toEqual({ text: "Cash · 6 Nov · Reversed", tone: "bad" });
   });
   it("has a line for every status", () => {
     for (const s of RECEIPT_STATUSES) expect(paymentRowLine({ mode: "online", onlineMethod: "upi", status: s }, "1 Jan").text).toMatch(/^UPI · /);

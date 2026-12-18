@@ -393,9 +393,8 @@ export function NewOrderForm({
 
       </MoreDetails>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
       <PinnedAction>
-        <FormHint>{hint ?? sum}</FormHint>
+        {error ? <p role="alert" className="mb-2 text-center text-sm font-medium text-destructive">{error}</p> : <FormHint>{hint ?? sum}</FormHint>}
         <Button onClick={submit} disabled={pending || hint !== null}>
           Place order
         </Button>

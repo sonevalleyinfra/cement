@@ -69,7 +69,7 @@ export function OrderSend({ order, sources }: { order: BoardOrder; sources: Sour
     [bags > most, `Only ${bagsText(most)} here`],
     [!isValidVehicleNumber(normalizeVehicleNumber(truck.number)), "Enter the truck number"],
     [!driverName.trim(), "Enter the driver name"],
-    [!isValidIndianMobile(normalizePhone(driverPhone)), "Enter the driver mobile"],
+    [!isValidIndianMobile(normalizePhone(driverPhone)), "Enter the driver mobile (10 digits)"],
   ]);
 
   function pickFrom(s: Source) {

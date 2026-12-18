@@ -111,13 +111,13 @@ export default async function ReceiptDetailPage({ params }: { params: Promise<{ 
         {MODE_LABELS[r.mode] ?? r.mode} · #{r.no} · {formatDateTime(r.createdAt)}
         {staffDetails ? ` · ${r.collector}` : ""}
       </PageHeader>
-      <div className="tabular text-3xl font-bold">{formatINR(r.totalPaise)}</div>
+      <div className="tabular text-3xl font-bold">{formatINR(r.totalPaise, { hidePaise: true })}</div>
 
       {duesPaise > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-caution-soft p-4 ring-1 ring-caution/30">
           <div>
             <div className="text-xs font-medium text-caution-foreground">Remaining due</div>
-            <div className="tabular text-xl font-bold text-caution-foreground">{formatINR(duesPaise)}</div>
+            <div className="tabular text-xl font-bold text-caution-foreground">{formatINR(duesPaise, { hidePaise: true })}</div>
           </div>
           <Link href={`/receipts/new?retailer=${r.retailerId}`} className={cn(buttonVariants({ size: "sm" }))}>
             Collect more

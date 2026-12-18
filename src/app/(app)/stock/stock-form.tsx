@@ -228,6 +228,8 @@ export function StockForm({
     [purchase && !invoiceDate, "Pick the invoice date"],
     [readBags(digits) === null || (purchase && hasSecondProduct && readBags(digits2) === null), NOT_WHOLE_BAGS],
     [bags === 0, purchase && hasSecondProduct ? "Enter bags for Product 1" : "Enter the bags"],
+    // Said before the tap, not after it (the server refuses it too).
+    [mode === "adjust" && minus && bags > current, `Only ${bagsText(current)} here`],
     [why !== null, why ?? ""],
     [purchase && !costOk, purchase && hasSecondProduct ? "Enter cost per bag for Product 1" : "Enter the cost per bag"],
     [purchase && hasSecondProduct && !product2, "Pick the second product"],
@@ -702,19 +704,17 @@ export function StockForm({
         </div>
       )}
 
-      {error && (
-        <p role="status" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {done && !error && (
-        <p role="status" className="text-sm text-green-700">
-          {done}
-        </p>
-      )}
-
       <PinnedAction>
-        <FormHint>{hint}</FormHint>
+        {/* Next to the button, so the answer is seen without scrolling (beta test, Dec 2026). */}
+        {error ? (
+          <p role="alert" className="mb-2 text-center text-sm font-medium text-destructive">{error}</p>
+        ) : done ? (
+          <p role="status" className="mb-2 text-center text-sm font-medium text-green-700">
+            {done}
+          </p>
+        ) : (
+          <FormHint>{hint}</FormHint>
+        )}
         <Button onClick={submit} disabled={pending || hint !== null}>
           {copy[mode].button}
         </Button>

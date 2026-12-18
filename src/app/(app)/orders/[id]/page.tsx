@@ -194,7 +194,7 @@ export default async function OrderDetailPage({
 
   // An order with no rate shows the rate box itself; a rate that is set is changed from the links.
   const fillNow = rateMode === "fill" && o.ratePaise === null;
-  const tag = orderRowTag(o.status, o.ratePaise, { canFillRate: fillNow, canApprove, canDispatch: canDispatchOrder });
+  const tag = orderRowTag(o.status, o.ratePaise, { canFillRate: fillNow, canApprove, canDispatch: canDispatchOrder }, sentBags);
   const address = site ? o.siteAddress : [o.retailerAddress, o.retailerPlace, o.retailerPincode].filter(Boolean).join(", ");
   const phone = o.receiverPhone || (!site ? o.retailerPhone : null);
 

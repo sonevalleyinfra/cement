@@ -16,7 +16,7 @@ import { firstMissing } from "@/lib/form-rules";
 import { parseRupeesToPaise } from "@/lib/money";
 import { isValidIndianMobile, normalizePhone } from "@/lib/phone-rules";
 import type { PurchaseCement } from "@/lib/purchase-form";
-import { purchaseButtonLabel, rupeesBoxText, shortSources, splitSource, type PurchaseDefaults } from "@/lib/purchase-form-rules";
+import { purchaseButtonLabel, rupeesBoxText, shortSources, splitSource, type PurchaseDefaults, purchaseTotalText } from "@/lib/purchase-form-rules";
 import { DEFAULT_PURCHASE_SOURCES, loadedTruckError, purchaseNote } from "@/lib/purchase-rules";
 import { NEW_TRUCK_PLACE } from "@/lib/stock-rules";
 import { useFormError } from "@/lib/use-form-error";
@@ -71,7 +71,7 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
     [!isValidVehicleNumber(number), "Enter the truck number"],
     [busy !== null, "Empty this truck first"],
     [!truck.driverName.trim(), "Enter the driver name"],
-    [!isValidIndianMobile(normalizePhone(truck.driverPhone)), "Enter the driver mobile"],
+    [!isValidIndianMobile(normalizePhone(truck.driverPhone)), "Enter the driver mobile (10 digits)"],
     [items.some((i) => !i.cement), "Pick the cement"],
     [items.length === 2 && items[0].cement?.id === items[1].cement?.id, "Pick two different cements"],
     [lines.some((l) => readBags(l.bags) === null), NOT_WHOLE_BAGS],
@@ -333,7 +333,7 @@ export function PurchaseForm({ cements, trucks, defaults }: { cements: PurchaseC
               {error}
             </p>
           ) : (
-            <FormHint>{hint}</FormHint>
+            <FormHint>{hint ?? purchaseTotalText(items)}</FormHint>
           )}
           <Button size="lg" className="w-full" disabled={pending || Boolean(hint)} onClick={save}>
             {purchaseButtonLabel(totalBags)}

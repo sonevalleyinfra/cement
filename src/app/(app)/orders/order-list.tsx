@@ -164,7 +164,7 @@ function OrderRow({
   const remaining = Math.max(0, o.bags - sentBags);
   const value = showPrice ? orderValuePaise({ ...o, loads: own }) : null;
   const note = cancelledNote(o.status, o.bags, sentBags);
-  const tag = orderRowTag(o.status, o.ratePaise, orderCardActions({ role: viewer.role, userId: viewer.id }, o, remaining));
+  const tag = orderRowTag(o.status, o.ratePaise, orderCardActions({ role: viewer.role, userId: viewer.id }, o, remaining), sentBags);
   const what = [bagsText(o.bags), o.product, value !== null ? formatINR(value, { hidePaise: true }) : null].filter(Boolean).join(" · ");
   // A shop's own login sees only its own orders, so its name on every row says nothing: the order leads.
   const staff = isStaff(viewer.role);

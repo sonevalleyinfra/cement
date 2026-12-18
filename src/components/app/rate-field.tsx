@@ -73,13 +73,13 @@ export function RateField({
       {value !== "" && !check.ok && <p className="text-sm text-destructive">{check.error}</p>}
       {split && (
         <div className="tabular text-sm text-muted-foreground">
-          <p>Unsent bags {formatINR(split.unsentPaise)}</p>
-          <p>Order total {formatINR(split.orderTotalPaise)}</p>
+          <p>Unsent bags {formatINR(split.unsentPaise, { hidePaise: true })}</p>
+          <p>Order total {formatINR(split.orderTotalPaise, { hidePaise: true })}</p>
         </div>
       )}
       {!split && total !== null && (
         <p className="tabular text-sm text-muted-foreground">
-          {totalLabel} {formatINR(total)}
+          {totalLabel} {formatINR(total, { hidePaise: true })}
         </p>
       )}
       {children}

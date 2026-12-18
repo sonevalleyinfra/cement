@@ -51,6 +51,8 @@ export function WalletView({
   const [recipientName, setRecipientName] = useState("");
   // The handover request accounts are answering (null = sheet closed).
   const [answering, setAnswering] = useState<Request | null>(null);
+  // The handover whose "Received" was tapped: asked once more, since it cannot be undone (beta test, Dec 2026).
+  const [receiving, setReceiving] = useState<string | null>(null);
   const [received, setReceived] = useState("0");
   const [reason, setReason] = useState("");
   // Handing cash over asks "are you sure?" first (confirming = that question is on screen).
@@ -60,7 +62,11 @@ export function WalletView({
   const handover = useSubmit();
 
   const handoverPaise = parseRupeesToPaise(amount);
-  const handoverHint = firstMissing([[handoverPaise === null || handoverPaise <= 0, "Enter the amount"]]);
+  const handoverHint = firstMissing([
+    [handoverPaise === null || handoverPaise <= 0, "Enter the amount"],
+    // Said before the tap, not after the confirm step (the server refuses it too).
+    [handoverPaise !== null && handoverPaise > mine.availablePaise, `You hold ${formatINR(mine.availablePaise, { hidePaise: true })}`],
+  ]);
   // The "Not received" sheet: how much really came (0 = none), and why.
   const notReceived = planNotReceived(received.trim() === "" ? 0 : parseRupeesToPaise(received), reason, answering?.amountPaise ?? 0);
   const summary = cashFromStaffSummary(holders, requests);
@@ -90,11 +96,12 @@ export function WalletView({
     );
   }
 
-  /** "Received" on the card: the full amount, in one tap. */
+  /** "Received" on the card, then "Received" again on the question: the full amount. */
   function receiveAll(r: Request) {
     clearError();
     start(async () => {
       const res = await answerHandover(r.id, { action: "confirm", amountPaise: r.amountPaise });
+      setReceiving(null);
       if (res.ok) clearError();
       else setError(res.error);
       router.refresh();
@@ -151,7 +158,7 @@ export function WalletView({
       {showMine && collections && collections.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-card ring-1 ring-foreground/6">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-foreground">Cash Collections by Shop</h3>
+            <h3 className="text-sm font-bold text-foreground">Cash from shops</h3>
             <span className="text-xs text-muted-foreground">{collections.length} recent</span>
           </div>
           <ul className="flex flex-col gap-2 divide-y divide-border/30">
@@ -162,7 +169,7 @@ export function WalletView({
                   <span className="block text-[11px] text-muted-foreground">Receipt #{c.receiptNo}</span>
                 </div>
                 <span className="tabular text-sm font-bold text-emerald-600">
-                  {formatINR(c.amountPaise)}
+                  {money(c.amountPaise)}
                 </span>
               </li>
             ))}
@@ -194,6 +201,14 @@ export function WalletView({
                   {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
                   {r.own ? (
                     <p className="text-sm text-muted-foreground">Another person receives yours</p>
+                  ) : receiving === r.id ? (
+                    <ConfirmStep
+                      question={`Received ${money(r.amountPaise)} from ${r.collector}?`}
+                      confirmLabel="Received"
+                      onBack={() => setReceiving(null)}
+                      onConfirm={() => receiveAll(r)}
+                      pending={pending}
+                    />
                   ) : (
                     <div className="mt-1 grid grid-cols-2 gap-2">
                       <Button
@@ -208,7 +223,13 @@ export function WalletView({
                       >
                         Not received
                       </Button>
-                      <Button disabled={pending} onClick={() => receiveAll(r)}>
+                      <Button
+                        disabled={pending}
+                        onClick={() => {
+                          clearError();
+                          setReceiving(r.id);
+                        }}
+                      >
                         Received
                       </Button>
                     </div>
@@ -260,11 +281,11 @@ export function WalletView({
       <Sheet open={handOpen} onOpenChange={setHandOpen} title="Hand over cash">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            <span className="tabular">{formatINR(mine.availablePaise)}</span> available
+            <span className="tabular">{money(mine.availablePaise)}</span> available
           </p>
           {confirming && handoverPaise !== null ? (
             <ConfirmStep
-              question={`Hand over ${formatINR(handoverPaise)} to the office?`}
+              question={`Hand over ${money(handoverPaise)} to the office?`}
               confirmLabel="Hand over"
               onBack={() => setConfirming(false)}
               onConfirm={handOver}

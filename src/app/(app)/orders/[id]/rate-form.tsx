@@ -96,7 +96,7 @@ export function RateForm({
         />
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <FormHint>{hint}</FormHint>
+      <FormHint reserve>{hint}</FormHint>
       <div className="flex gap-2">
         {onClose && (
           <Button variant="outline" onClick={onClose} disabled={pending}>

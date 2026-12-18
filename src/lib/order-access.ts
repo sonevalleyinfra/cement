@@ -78,12 +78,12 @@ export function orderListScope(
 }
 
 /**
- * The line under a cancelled order that had some bags sent, e.g. "40 of 100 bags dispatched".
+ * The line under a cancelled order that had some bags sent, e.g. "40 bags sent · 60 cancelled".
  * Null when it does not apply (not cancelled, or nothing was sent).
  */
 export function cancelledNote(status: string, orderedBags: number, sentBags: number): string | null {
   if (status !== "cancelled" || sentBags <= 0) return null;
-  return `${sentBags} of ${orderedBags} bags dispatched`;
+  return `${sentBags} bags sent · ${Math.max(orderedBags - sentBags, 0)} cancelled`;
 }
 
 export type OrderAmount = { totalPaise: number; lines: string[] };

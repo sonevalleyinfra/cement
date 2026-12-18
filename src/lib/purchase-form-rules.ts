@@ -2,6 +2,8 @@
  * What the New purchase screen remembers from earlier purchases, as plain functions
  * (no database, no request): the last cost of each cement, the last source, the button text.
  */
+import { formatINR } from "./money";
+import { orderSumText, orderTotalPaise } from "./order-rules";
 import { DEFAULT_PURCHASE_SOURCES, parsePurchaseSource } from "./purchase-rules";
 
 export type PastPurchase = { productId: string; unitCostPaise: number | null; reason: string | null };
@@ -54,4 +56,18 @@ export function rupeesBoxText(paise: number | undefined): string {
 export function purchaseButtonLabel(bags: number): string {
   if (!Number.isSafeInteger(bags) || bags < 1) return "Add purchase";
   return `Add ${bags.toLocaleString("en-IN")} ${bags === 1 ? "bag" : "bags"}`;
+}
+
+/**
+ * The bill total above the Add button, to catch a typing slip before saving:
+ * one cement "300 bags × ₹255 = ₹76,500", two cements "Bill ₹1,27,500". Null until every line has
+ * whole bags and a cost.
+ */
+export function purchaseTotalText(lines: readonly { bags: number; costPaise: number | null }[]): string | null {
+  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.bags) || l.bags <= 0 || l.costPaise === null || l.costPaise <= 0)) {
+    return null;
+  }
+  if (lines.length === 1) return orderSumText(lines[0].bags, lines[0].costPaise as number);
+  const total = lines.reduce((sum, l) => sum + orderTotalPaise(l.bags, l.costPaise as number), 0);
+  return `Bill ${formatINR(total, { hidePaise: true })}`;
 }
