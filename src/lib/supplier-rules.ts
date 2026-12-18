@@ -27,6 +27,7 @@
  * - The suppliers list shows every switched-on brand, plus a switched-off brand that still has
  *   entries (so its balance is never hidden).
  */
+import { formatINR } from "./money";
 import { checkReason } from "./receipt-rules";
 
 /**
@@ -92,6 +93,13 @@ export function supplierBalanceLabel(brandName: string, balancePaise: number): {
   if (balancePaise > 0) return { text: `You owe ${brandName}`, amountPaise: balancePaise };
   if (balancePaise < 0) return { text: `${brandName} owes you`, amountPaise: -balancePaise };
   return { text: `${brandName} settled`, amountPaise: 0 };
+}
+
+/** Under a supplier's name in the list: "You owe ₹9,07,300" / "Owes you ₹5,000" / "Settled" (the name is not repeated). */
+export function supplierOwesText(balancePaise: number): string {
+  if (balancePaise === 0) return "Settled";
+  const amount = formatINR(Math.abs(balancePaise), { hidePaise: true });
+  return balancePaise > 0 ? `You owe ${amount}` : `Owes you ${amount}`;
 }
 
 /** Most suppliers shown one by one on the admin home; with more, the home shows their total. */

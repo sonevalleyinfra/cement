@@ -14,6 +14,7 @@ export function ListCard({
   onClick,
   top,
   title,
+  right,
   icon,
   bottom,
   index = 0,
@@ -24,6 +25,8 @@ export function ListCard({
   onClick?: () => void;
   top?: ReactNode;
   title: string;
+  /** A small count or note on the right of the title ("3 shops"). */
+  right?: ReactNode;
   icon?: ReactNode;
   bottom?: ReactNode;
   /** Position in the list; staggers the fade-in a little. */
@@ -37,6 +40,7 @@ export function ListCard({
       <div className="flex items-center gap-3">
         {icon}
         <div className="flex-1 text-base leading-snug font-semibold">{title}</div>
+        {right && <span className={cn("tabular shrink-0 text-sm", featured ? "text-white/80" : "text-muted-foreground")}>{right}</span>}
         {(href || onClick) && (
           <ChevronRight
             aria-hidden

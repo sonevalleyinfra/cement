@@ -74,12 +74,8 @@ export function AreasView({ rows }: { rows: Row[] }) {
                 title={r.name}
                 onClick={() => openSheet(r)}
                 className={r.active ? undefined : "opacity-60"}
-                top={
-                  <>
-                    {!r.active && <StatusChip status="cancelled" label="Off" />}
-                    <span className="tabular ml-auto text-sm font-semibold">{shopsText(r.shops)}</span>
-                  </>
-                }
+                right={shopsText(r.shops)}
+                top={r.active ? undefined : <StatusChip status="cancelled" label="Off" />}
               />
             </li>
           ))}

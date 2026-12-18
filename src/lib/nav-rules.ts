@@ -42,7 +42,7 @@ const MORE_GROUPS: MoreGroup[] = [
     title: "Orders and shops",
     rows: [
       { href: "/orders", label: "Orders" },
-      { href: "/retailers", label: "Retailers", permission: "viewRetailers" },
+      { href: "/retailers", label: "Shops", permission: "viewRetailers" },
     ],
   },
   {

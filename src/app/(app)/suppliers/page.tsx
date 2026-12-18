@@ -4,11 +4,9 @@ import { EmptyState } from "@/components/app/empty-state";
 import { IconTile } from "@/components/app/icon-tile";
 import { ListCard } from "@/components/app/list-card";
 import { PageHeader } from "@/components/app/page-header";
-import { Stat } from "@/components/app/stat";
-import { formatINR } from "@/lib/money";
 import { rolesFor } from "@/lib/permissions";
 import { requireRole } from "@/lib/session";
-import { supplierBalanceLabel } from "@/lib/supplier-rules";
+import { supplierOwesText } from "@/lib/supplier-rules";
 import { getSuppliers } from "@/lib/suppliers";
 
 /**
@@ -27,19 +25,16 @@ export default async function SuppliersPage() {
         <EmptyState title="Add a brand in Catalogue" icon={Factory} tone="amber" />
       ) : (
         <div className="flex flex-col gap-3">
-          {suppliers.map((s, i) => {
-            const big = supplierBalanceLabel(s.name, s.balancePaise);
-            return (
-              <ListCard
+          {suppliers.map((s, i) => (
+            <ListCard
                 key={s.id}
                 href={`/suppliers/${s.id}`}
                 index={i}
                 title={s.active ? s.name : `${s.name} (off)`}
                 icon={<IconTile icon={Factory} tone="amber" />}
-                bottom={<Stat label={big.text} value={formatINR(big.amountPaise)} />}
+                bottom={<span className="tabular text-base font-bold">{supplierOwesText(s.balancePaise)}</span>}
               />
-            );
-          })}
+          ))}
         </div>
       )}
     </div>

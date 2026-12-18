@@ -56,7 +56,7 @@ type Grade = { id: string; typeId: string; name: string; active: boolean };
 
 type Tab = "products" | "brands" | "types";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "products", label: "Products" },
+  { id: "products", label: "Cement" },
   { id: "brands", label: "Brands" },
   { id: "types", label: "Types" },
 ];
@@ -132,7 +132,8 @@ export function CatalogueView({
       PRODUCT_CHANNELS.map((c) => ({
         key: `${brand}-${c}`,
         label: hasManyBrands(brandNames) ? `${brand} · ${CHANNEL_LABELS[c]}` : CHANNEL_LABELS[c],
-        list: products.filter((p) => p.channel === c && p.brand === brand),
+        // The cements in use first; switched-off ones go to the bottom (faded).
+        list: products.filter((p) => p.channel === c && p.brand === brand).sort((a, b) => Number(b.active) - Number(a.active)),
       })),
     )
     .filter((sec) => sec.list.length > 0);
@@ -211,7 +212,7 @@ export function CatalogueView({
     if (sheet === "grade") run(() => addGrade({ typeId: text("typeId"), name: text("name") }), true);
   }
 
-  const addLabel = { products: "Add product", brands: "Add brand", types: "Add grade" }[tab];
+  const addLabel = { products: "Add cement", brands: "Add brand", types: "Add grade" }[tab];
   const addSheet = ({ products: "product", brands: "brand", types: "grade" } as const)[tab];
 
   return (
@@ -228,7 +229,7 @@ export function CatalogueView({
 
       {tab === "products" &&
         (products.length === 0 ? (
-          <EmptyState title="No products" />
+          <EmptyState title="No cement" />
         ) : (
           sections.map((sec) => (
             <section key={sec.key} className="flex flex-col gap-2">
@@ -256,7 +257,7 @@ export function CatalogueView({
               <Row
                 key={b.id}
                 title={b.name}
-                sub={`${count} ${count === 1 ? "product" : "products"} on`}
+                sub={`${count} ${count === 1 ? "cement" : "cements"} on`}
                 active={b.active}
                 onOpen={() => openDetail({ kind: "brand", id: b.id })}
               />
@@ -301,7 +302,7 @@ export function CatalogueView({
         <Button onClick={() => open(addSheet)}>{addLabel}</Button>
       </PinnedAction>
 
-      <Sheet open={sheet === "product"} onOpenChange={close} title="New product">
+      <Sheet open={sheet === "product"} onOpenChange={close} title="New cement">
         <div className="flex flex-col gap-4">
           {hasManyBrands(activeBrands) && (
             <SelectField

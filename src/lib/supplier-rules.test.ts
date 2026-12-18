@@ -12,6 +12,7 @@ import {
   purchaseAmountPaise,
   purchaseEntry,
   supplierBalanceLabel,
+  supplierOwesText,
   supplierKindLabel,
   supplierHomeLines,
   suppliersToShow,
@@ -317,5 +318,14 @@ describe("startSupplier", () => {
   it("falls back to the first when none has entries, and to nothing when there are none", () => {
     expect(startSupplier([{ id: "a", entries: 0 }, { id: "b", entries: 0 }])).toBe("a");
     expect(startSupplier([])).toBe("");
+  });
+});
+
+describe("supplierOwesText", () => {
+  it("says who owes whom in whole rupees, without the name", () => {
+    expect(supplierOwesText(90_730_000)).toBe("You owe ₹9,07,300");
+    expect(supplierOwesText(-500_000)).toBe("Owes you ₹5,000");
+    expect(supplierOwesText(0)).toBe("Settled");
+    expect(supplierOwesText(150_050)).toBe("You owe ₹1,500.50");
   });
 });
