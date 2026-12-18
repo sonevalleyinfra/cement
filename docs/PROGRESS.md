@@ -75,7 +75,9 @@ A fresh session starts here: read `docs/PLAN-v3.md`, then this list, and continu
     - [x] New order: pick cement, rate hint, total line
     - [x] Orders list: one short row per order, newest first, one status tag that says whose turn it is
     - [x] Single order: order card, send-to card with tap-to-call, history folded, one main button (Approve or Send goods), small links for Change bags, Change rate, Collect payment, Reject, Cancel
-    - [ ] Collect payment, shop dues, then accountant, logistics, shop owner and owner screens
+    - [x] Collect payment, shop dues, accountant, logistics and shop owner screens
+    - [x] Owner screens: Business overview (four tiles, Watch list, balances, cement strip), Reports as a grouped list with one-tap dates, new Cement report (by cement, brand, type), Activity and Users tidied
+    - [x] Shops as rows with a call button (late shops in red), Godowns as rows that open their own page, small fixes on Suppliers, Bank accounts, Areas, Catalogue
   - [ ] Plain words (no jargon, no Hindi or Hinglish)
   - [ ] One success pattern
 - [ ] Stage 3: owner Dashboard, charts, new reports, Exceptions report, Excel and PDF

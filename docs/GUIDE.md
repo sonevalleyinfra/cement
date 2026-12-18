@@ -655,7 +655,7 @@ Commands that change things (ship, release, launch...) only run when **you** typ
   amount of a dispatch (their ledger lists what came: date, product and bags).
 
 ### Shops (admin)
-- **More → Retailers → Add**: name, phone, place and the **sales person** (required). No login is needed. To let the
+- **More → Shops → Add**: name, phone, place and the **sales person** (required). No login is needed. To let the
   shop order by itself, create a user with the retailer role and pick it in the shop's login box.
 - A shop with no sales person (older data) shows on the admin home ("Shops: without sales person"); its new orders
   also notify every admin, so nothing waits on nobody.
@@ -736,7 +736,7 @@ Commands that change things (ship, release, launch...) only run when **you** typ
 - A red "Does not add up" box means a statement or the stock did not reconcile. It should never show; if it does,
   tell Claude.
 - **More → Activity**: who did what and when, newest first, as short sentences ("Ramesh dispatched 50 bags of ... to
-  Sharma Traders"). Filter by person, type (orders, stock, payments, suppliers, masters) and dates; "Older" shows the next 50.
+  Sharma Traders"). Filter by person, type (orders, stock, payments, suppliers, setup) and dates; "Older" shows the next 50.
   Every change (orders, rates, approvals, dispatches, stock, payments, handovers, ledger, supplier accounts, users,
   retailers, brands and the rest of the catalogue, godowns) adds one line. Nothing in it can be edited.
 
