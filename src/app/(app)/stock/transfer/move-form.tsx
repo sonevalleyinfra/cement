@@ -4,11 +4,13 @@ import { Building2, CircleCheck, Minus, Plus, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BagsBox } from "@/components/app/bags-box";
 import { CementTag } from "@/components/app/cement-tag";
 import { FormHint } from "@/components/app/form-hint";
 import { PinnedAction } from "@/components/app/pinned-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NOT_WHOLE_BAGS } from "@/lib/bags-input";
 import { firstMissing } from "@/lib/form-rules";
 import { moveButtonLabel, staysOnTruck, type MoveToInput } from "@/lib/move-stock-rules";
 import type { BoardTruck } from "@/lib/send-goods";
@@ -46,6 +48,8 @@ export function MoveForm({
   const truck = trucks.find((t) => t.id === truckId) ?? (trucks.length === 1 ? trucks[0] : null);
   // Bags typed for a cement; a cement not touched yet moves all its bags.
   const [typed, setTyped] = useState<Record<string, number>>({});
+  // Cements whose bags box holds something that is not whole bags ("10.5"): refused, never read as 105.
+  const [notWhole, setNotWhole] = useState<Record<string, boolean>>({});
   const [toKey, setToKey] = useState(initialGodownKey || godowns[0]?.key || OTHER_TRUCK);
   const [other, setOther] = useState({ number: "", driverName: "" });
   const [done, setDone] = useState("");
@@ -61,6 +65,7 @@ export function MoveForm({
 
   const hint = firstMissing([
     [!truck, trucks.length === 0 ? "No loaded truck" : "Pick the truck"],
+    [loads.some((l) => notWhole[l.productId]), NOT_WHOLE_BAGS],
     [moving < 1, "Enter the bags"],
     [toTruck && !isValidVehicleNumber(otherNumber), "Enter the other truck number"],
     [toTruck && otherNumber === truck?.number, "Pick a different truck"],
@@ -70,6 +75,7 @@ export function MoveForm({
   function pickTruck(id: string) {
     setTruckId(id);
     setTyped({});
+    setNotWhole({});
     setDone("");
   }
 
@@ -129,7 +135,10 @@ export function MoveForm({
         <Section title="Bags to move">
           {loads.map((l) => {
             const bags = lines.find((x) => x.productId === l.productId)?.bags ?? 0;
-            const set = (n: number) => setTyped({ ...typed, [l.productId]: n });
+            const set = (n: number) => {
+              setNotWhole({ ...notWhole, [l.productId]: false });
+              setTyped({ ...typed, [l.productId]: n });
+            };
             return (
               <div key={l.productId} className="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
                 <div className="flex items-center justify-between gap-3">
@@ -140,11 +149,11 @@ export function MoveForm({
                   <StepButton label={`Fewer bags of ${l.label}`} onClick={() => set(stepBags(bags, -STEP, l.bags))}>
                     <Minus aria-hidden className="size-5" />
                   </StepButton>
-                  <Input
+                  <BagsBox
                     aria-label={`Bags of ${l.label}`}
-                    inputMode="numeric"
-                    value={String(bags)}
-                    onChange={(e) => set(stepBags(Number(e.target.value.replace(/\D/g, "")) || 0, 0, l.bags))}
+                    value={bags}
+                    notWhole={Boolean(notWhole[l.productId])}
+                    onBags={(n) => (n === null ? setNotWhole({ ...notWhole, [l.productId]: true }) : set(stepBags(n, 0, l.bags)))}
                     className="tabular h-12 w-28 border-0 text-center text-2xl font-bold"
                   />
                   <StepButton label={`More bags of ${l.label}`} onClick={() => set(stepBags(bags, STEP, l.bags))}>

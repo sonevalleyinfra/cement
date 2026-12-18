@@ -9,6 +9,7 @@ import {
   MAX_OPENING_PAISE,
   newestFirstWithBalance,
   openingEntry,
+  parseOpeningAmount,
   orderDebitPaise,
   sumPaise,
   withRunningBalance,
@@ -89,6 +90,23 @@ describe("dispatch entry", () => {
     const a = dispatchEntry(o, 40, 35000);
     if (!a.ok) throw new Error(a.error);
     expect(sumPaise([a.entry])).toBe(1400000);
+  });
+});
+
+describe("parseOpeningAmount", () => {
+  it("keeps paise instead of dropping the decimal point", () => {
+    expect(parseOpeningAmount("1500.50")).toBe(150050);
+    expect(parseOpeningAmount("1500.5")).toBe(150050);
+  });
+  it("reads whole rupees with commas", () => {
+    expect(parseOpeningAmount("1,50,000")).toBe(15000000);
+  });
+  it("refuses empty, zero, negative, letters and 3 decimals", () => {
+    expect(parseOpeningAmount("")).toBeNull();
+    expect(parseOpeningAmount("0")).toBeNull();
+    expect(parseOpeningAmount("-500")).toBeNull();
+    expect(parseOpeningAmount("abc")).toBeNull();
+    expect(parseOpeningAmount("10.555")).toBeNull();
   });
 });
 

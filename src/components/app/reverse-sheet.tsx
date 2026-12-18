@@ -12,6 +12,7 @@ import { Sheet } from "@/components/app/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cleanBagsText, NOT_WHOLE_BAGS, readBags } from "@/lib/bags-input";
 import { reasonHint } from "@/lib/reason-codes";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
@@ -50,9 +51,12 @@ function ReverseForm({ target, left, onDone }: { target: ReverseTarget; left: nu
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const { error, setError, clearError } = useFormError([bagsText_, place, code, note]);
-  const bags = Number(bagsText_);
-  const bagsOk = /^\d+$/.test(bagsText_) && bags > 0 && bags <= left;
-  const hint = !bagsOk
+  const typedBags = readBags(bagsText_);
+  const bags = typedBags ?? 0;
+  const bagsOk = typedBags !== null && bags > 0 && bags <= left;
+  const hint = typedBags === null
+    ? NOT_WHOLE_BAGS
+    : !bagsOk
     ? `Bags: 1 to ${left}`
     : target.kind === "dispatch" && !place
       ? "Pick where the bags go"
@@ -84,7 +88,7 @@ function ReverseForm({ target, left, onDone }: { target: ReverseTarget; left: nu
           inputMode="numeric"
           autoComplete="off"
           value={bagsText_}
-          onChange={(e) => setBagsText(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => setBagsText(cleanBagsText(e.target.value))}
           disabled={pending}
         />
         {left > 1 && <p className="text-xs text-muted-foreground">Fewer bags = part return</p>}

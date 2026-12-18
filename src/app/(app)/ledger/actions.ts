@@ -8,7 +8,7 @@ import { writeAudit } from "@/lib/audit";
 import { saveOnce } from "@/lib/form-submissions";
 import { isUuid } from "@/lib/ids";
 import { postEntry } from "@/lib/ledger";
-import { adjustmentEntry, openingEntry } from "@/lib/ledger-rules";
+import { adjustmentEntry, openingEntry, parseOpeningAmount } from "@/lib/ledger-rules";
 import { rolesFor } from "@/lib/permissions";
 import { checkRequestId } from "@/lib/request-rules";
 import { requireRole } from "@/lib/session";
@@ -18,13 +18,14 @@ export type LedgerResult = { ok: true } | { ok: false; error: string };
 /** Admin sets the opening balance for one retailer (once). `owes` false = advance. */
 export async function setOpeningBalance(input: {
   retailerId: string;
-  rupeeDigits: string;
+  /** Rupees as typed, paise allowed ("1500.50"). */
+  amount: string;
   owes: boolean;
 }): Promise<LedgerResult> {
   const session = await requireRole(...rolesFor("setOpeningBalance"));
   if (!isUuid(input.retailerId)) return { ok: false, error: "Retailer not found." };
-  if (typeof input.rupeeDigits !== "string" || !/^\d{1,9}$/.test(input.rupeeDigits)) return { ok: false, error: "Enter the amount." };
-  const paise = Number(input.rupeeDigits) * 100;
+  const paise = typeof input.amount === "string" ? parseOpeningAmount(input.amount) : null;
+  if (paise === null) return { ok: false, error: "Enter the amount." };
   const signed = input.owes ? paise : -paise;
 
   const [retailer] = await db.select({ id: retailers.id }).from(retailers).where(eq(retailers.id, input.retailerId)).limit(1);

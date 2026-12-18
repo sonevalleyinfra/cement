@@ -22,6 +22,7 @@
  * - Retailers can see their own ledger: their total dues, what came (no dispatch amounts) and their
  *   payments (ledger-view-rules.ts).
  */
+import { parseRupeesToPaise } from "./money";
 import { checkReason } from "./receipt-rules";
 
 export const LEDGER_KINDS = [
@@ -110,6 +111,17 @@ export function dispatchEntry(
 }
 
 /** Opening balance: one per retailer. Zero is not allowed (nothing to record). */
+/**
+ * The opening amount typed in rupees, as paise: "1500.50" → 150050, "1,50,000" → 15000000.
+ * Null when empty, not a number, below ₹0.01, or with more than 2 decimals. The sign comes from the
+ * "Owes us / Paid in advance" choice, never from the box. (The old box dropped the "." and turned
+ * ₹1500.50 into ₹1,50,050.)
+ */
+export function parseOpeningAmount(text: string): number | null {
+  const paise = parseRupeesToPaise(text);
+  return paise !== null && paise > 0 ? paise : null;
+}
+
 export function openingEntry(
   existing: readonly { kind: string; retailerId: string }[],
   retailerId: string,

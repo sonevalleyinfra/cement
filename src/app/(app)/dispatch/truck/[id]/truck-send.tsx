@@ -4,6 +4,7 @@ import { Minus, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BagsBox } from "@/components/app/bags-box";
 import { CallButton } from "@/components/app/call-button";
 import { FormHint } from "@/components/app/form-hint";
 import { PageHeader } from "@/components/app/page-header";
@@ -12,6 +13,7 @@ import { SelectField } from "@/components/app/select-field";
 import { Sheet } from "@/components/app/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NOT_WHOLE_BAGS } from "@/lib/bags-input";
 import { firstMissing } from "@/lib/form-rules";
 import { isValidIndianMobile, normalizePhone } from "@/lib/phone-rules";
 import type { BoardOrder, BoardTruck } from "@/lib/send-goods";
@@ -53,6 +55,8 @@ export function TruckSend({
   const [picks, setPicks] = useState<Record<string, number>>(() =>
     Object.fromEntries(autoPick(truck.loads, orders).map((d) => [d.orderId, d.bags])),
   );
+  // Orders whose bags box holds something that is not whole bags ("10.5"): refused, never read as 105.
+  const [notWhole, setNotWhole] = useState<Record<string, boolean>>({});
   const [adding, setAdding] = useState(false);
   const [rest, setRest] = useState<RestKind>("stay");
   const [godown, setGodown] = useState(godowns[0]?.key ?? "");
@@ -75,6 +79,7 @@ export function TruckSend({
     truckNumber: truck.number,
   });
   const hint = firstMissing([
+    [picked.some((o) => notWhole[o.id]), NOT_WHOLE_BAGS],
     [!plan.ok, plan.ok ? "" : plan.error],
     [drops.length > 0 && needsDriver && !driver.name.trim(), "Enter the driver name"],
     [drops.length > 0 && needsDriver && !isValidIndianMobile(normalizePhone(driver.phone)), "Enter the driver mobile"],
@@ -87,9 +92,11 @@ export function TruckSend({
     return Math.max(load - others, 0);
   }
   function setBags(o: BoardOrder, bags: number) {
+    setNotWhole((now) => ({ ...now, [o.id]: false }));
     setPicks((now) => ({ ...now, [o.id]: stepBags(bags, 0, Math.min(o.left, freeFor(o))) }));
   }
   function add(o: BoardOrder) {
+    setNotWhole((now) => ({ ...now, [o.id]: false }));
     setPicks((now) => ({ ...now, [o.id]: Math.min(o.left, freeFor(o)) }));
     setAdding(false);
   }
@@ -146,11 +153,11 @@ export function TruckSend({
                 <StepButton label={`Fewer bags for ${o.shop}`} onClick={() => setBags(o, (picks[o.id] ?? 0) - STEP)}>
                   <Minus aria-hidden className="size-4" />
                 </StepButton>
-                <Input
+                <BagsBox
                   aria-label={`Bags for ${o.shop}`}
-                  inputMode="numeric"
-                  value={String(picks[o.id] ?? 0)}
-                  onChange={(e) => setBags(o, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                  value={picks[o.id] ?? 0}
+                  notWhole={Boolean(notWhole[o.id])}
+                  onBags={(n) => (n === null ? setNotWhole((now) => ({ ...now, [o.id]: true })) : setBags(o, n))}
                   className="tabular h-11 w-16 px-1 text-center text-lg font-bold"
                 />
                 <StepButton label={`More bags for ${o.shop}`} onClick={() => setBags(o, (picks[o.id] ?? 0) + STEP)}>

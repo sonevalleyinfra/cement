@@ -6,6 +6,7 @@ import { FormHint } from "@/components/app/form-hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cleanBagsText, NOT_WHOLE_BAGS, readBags } from "@/lib/bags-input";
 import { firstMissing } from "@/lib/form-rules";
 import { BAGS_ON_THE_WAY, needsReapprovalOnBagEdit } from "@/lib/order-rules";
 import { useFormError } from "@/lib/use-form-error";
@@ -38,6 +39,7 @@ export function EditBagsForm({
   /** Once bags are on the way the order can only go down: extra bags are a new order. */
   const noMore = status === "partly_dispatched";
   const hint = firstMissing([
+    [readBags(text) === null, NOT_WHOLE_BAGS],
     [typed <= 0, "Enter the bags"],
     [typed < sentBags, `${bagsText(sentBags)} already sent`],
     [noMore && typed > currentBags, BAGS_ON_THE_WAY],
@@ -52,7 +54,7 @@ export function EditBagsForm({
           id="order-edit-bags"
           inputMode="numeric"
           value={text}
-          onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => setText(cleanBagsText(e.target.value))}
           className="tabular text-lg font-semibold"
           disabled={pending}
           autoFocus
