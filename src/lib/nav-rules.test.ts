@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backFor, homeScreens, moreGroups, navFor } from "./nav-rules";
+import { backFor, homeScreens, moreGroups, navFor, previousScreenIndex } from "./nav-rules";
 
 describe("navFor", () => {
   it("is Home and More only, for everyone", () => {
@@ -84,5 +84,47 @@ describe("moreGroups", () => {
     for (const role of ["admin", "sales", "accounts", "logistics", "retailer", "accounts,logistics"]) {
       expect(moreGroups(role).every((g) => g.rows.length > 0)).toBe(true);
     }
+  });
+});
+
+describe("previousScreenIndex", () => {
+  const u = (path: string) => `https://cement.example${path}`;
+
+  it("goes back to the screen the person came from, not a fixed parent", () => {
+    const urls = [u("/dashboard"), u("/orders"), u("/orders/abc")];
+    expect(previousScreenIndex(urls, 2)).toBe(1);
+    expect(previousScreenIndex([u("/dashboard"), u("/ledger"), u("/orders/abc")], 2)).toBe(1);
+  });
+
+  it("goes one screen at a time through the whole stack", () => {
+    const urls = [u("/dashboard"), u("/more"), u("/users"), u("/users/x/shops")];
+    expect(previousScreenIndex(urls, 3)).toBe(2);
+    expect(previousScreenIndex(urls, 2)).toBe(1);
+    expect(previousScreenIndex(urls, 1)).toBe(0);
+  });
+
+  it("skips earlier entries on the same screen (filters, dates)", () => {
+    const urls = [u("/dashboard"), u("/orders"), u("/orders?show=rate"), u("/orders?show=approved")];
+    expect(previousScreenIndex(urls, 3)).toBe(0);
+  });
+
+  it("works from the middle of the history (after the phone's own back)", () => {
+    const urls = [u("/dashboard"), u("/orders"), u("/orders/abc"), u("/dispatch")];
+    expect(previousScreenIndex(urls, 2)).toBe(1);
+  });
+
+  it("has nothing to go back to on the first screen, or a link opened fresh", () => {
+    expect(previousScreenIndex([u("/orders/abc")], 0)).toBeNull();
+    expect(previousScreenIndex([u("/orders"), u("/orders?show=rate")], 1)).toBeNull();
+  });
+
+  it("never goes back to, or past, signing in", () => {
+    expect(previousScreenIndex([u("/orders"), u("/sign-in"), u("/dashboard")], 2)).toBeNull();
+    expect(previousScreenIndex([u("/"), u("/dashboard")], 1)).toBeNull();
+  });
+
+  it("stops at an entry it cannot read", () => {
+    expect(previousScreenIndex([u("/orders"), null, u("/dashboard")], 2)).toBeNull();
+    expect(previousScreenIndex([u("/orders")], 3)).toBeNull();
   });
 });
