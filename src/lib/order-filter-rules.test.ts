@@ -20,6 +20,7 @@ import {
   buildRetailersHref,
   hasScopeTabs,
   orderBackHref,
+  orderDateBounds,
   orderDetailHref,
   orderRowTag,
   splitByToday,
@@ -360,5 +361,38 @@ describe("orderDetailHref and orderBackHref", () => {
     expect(orderBackHref("show=approve", "sales")).toBe("/orders");
     expect(orderBackHref("scope=all", "accounts")).toBe("/orders");
     expect(orderBackHref("n=999", "accounts")).toBe("/orders");
+  });
+});
+
+describe("order date filter", () => {
+  it("keeps real days for staff, swaps a backwards pair, and drops bad ones", () => {
+    expect(parseOrdersListState({ from: "2026-12-10", to: "2026-12-01" }, "sales")).toEqual({
+      show: "",
+      scope: "mine",
+      q: "",
+      n: 1,
+      from: "2026-12-01",
+      to: "2026-12-10",
+    });
+    expect(parseOrdersListState({ from: "2026-02-30", to: "x" }, "sales")).toEqual({ show: "", scope: "mine", q: "", n: 1 });
+    expect(parseOrdersListState({ from: "2026-12-01" }, "accounts").from).toBe("2026-12-01");
+  });
+
+  it("a shop's own login and the Rate to fill list have no dates", () => {
+    expect(parseOrdersListState({ from: "2026-12-01" }, "retailer").from).toBeUndefined();
+    expect(parseOrdersListState({ show: "rate", from: "2026-12-01" }, "sales").from).toBeUndefined();
+  });
+
+  it("links keep the dates, so an order's back arrow returns to the same list", () => {
+    const state = { scope: "mine" as const, from: "2026-12-01", to: "2026-12-10" };
+    expect(buildOrdersHref(state)).toBe("/orders?from=2026-12-01&to=2026-12-10");
+    expect(orderBackHref("from=2026-12-01&to=2026-12-10", "sales")).toBe("/orders?from=2026-12-01&to=2026-12-10");
+  });
+
+  it("covers whole days in India: from 00:00 IST of the first day to 00:00 IST after the last", () => {
+    const b = orderDateBounds({ from: "2026-12-01", to: "2026-12-10" });
+    expect(b.start?.toISOString()).toBe("2026-11-30T18:30:00.000Z");
+    expect(b.end?.toISOString()).toBe("2026-12-10T18:30:00.000Z");
+    expect(orderDateBounds({})).toEqual({ start: null, end: null });
   });
 });

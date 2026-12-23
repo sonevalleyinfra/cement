@@ -2,12 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { CallButton } from "@/components/app/call-button";
 import { EmptyState } from "@/components/app/empty-state";
-import { FilterTabs } from "@/components/app/filter-tabs";
-import { MoreDetails } from "@/components/app/more-details";
+import { DateFilter } from "@/components/app/date-filter";
+import { Stat } from "@/components/app/stat";
 import { PageHeader } from "@/components/app/page-header";
 import { db } from "@/db";
 import { receipts, retailers, user as users } from "@/db/schema";
-import { formatDate, formatDateTime, formatDayMonth, toISTDateKey } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatDayMonth } from "@/lib/datetime";
 import { isUuid } from "@/lib/ids";
 import { getEntries } from "@/lib/ledger";
 import { newestFirstWithBalance } from "@/lib/ledger-rules";
@@ -15,6 +15,8 @@ import { balanceLine, ledgerRowsForViewer, passbookTitle } from "@/lib/ledger-vi
 import { formatINR } from "@/lib/money";
 import { isRetailerOnly } from "@/lib/order-access";
 import { getOverdueRows } from "@/lib/overdue";
+import { optionalRange } from "@/lib/report-range";
+import { buildStatement, byOptionalMoment, retailerEntrySide } from "@/lib/statement-rules";
 import { can, isStaff } from "@/lib/permissions";
 import { hasAnyRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -84,20 +86,15 @@ export default async function RetailerLedgerPage({
   const entries = ledgerRowsForViewer(user.role, withBalance);
   const hasOpening = rows.some((r) => r.kind === "opening");
 
-  // Period filter (owner and accountant only): 'all' | 'today' | 'month' | 'year'
-  const sp = (await searchParams) ?? {};
-  const mayFilter = hasAnyRole(user.role, ["admin", "accounts"]);
-  const period = mayFilter && typeof sp.period === "string" ? sp.period : "all";
-  const todayKey = toISTDateKey(new Date());
-  const shown = entries.filter((e) => {
-    const key = toISTDateKey(e.createdAt);
-    if (period === "today") return key === todayKey;
-    if (period === "month") return key.startsWith(todayKey.slice(0, 7));
-    if (period === "year") return key.startsWith(todayKey.slice(0, 4));
-    return true;
-  });
-
   const anyStaff = isStaff(user.role);
+  // "Filter by date" (any staff, sales included): no dates = every entry, as before. With dates, only those
+  // days' entries, and the balance at the start and end of them (statement-rules).
+  const sp = (await searchParams) ?? {};
+  const range = anyStaff ? optionalRange({ from: sp.from, to: sp.to }) : optionalRange({});
+  const dated = Boolean(range.from || range.to);
+  const where = byOptionalMoment(range);
+  const shown = dated ? entries.filter((e) => where(e.createdAt) === "in") : entries;
+  const period = dated ? buildStatement(rows, (r) => where(r.createdAt), retailerEntrySide) : null;
   const owes = balanceLine(balance);
   const heading = anyStaff
     ? owes.label === "Advance" ? "Paid in advance" : "Has to pay"
@@ -151,21 +148,15 @@ export default async function RetailerLedgerPage({
         </ul>
       )}
 
-      {mayFilter && (
-        <MoreDetails label="Filter by date" open={period !== "all"}>
-          <FilterTabs
-            path={`/ledger/${retailerId}`}
-            param="period"
-            value={period === "all" ? "" : period}
-            label="Filter by date"
-            tabs={[
-              { value: "", label: "All" },
-              { value: "today", label: "Today" },
-              { value: "month", label: "This month" },
-              { value: "year", label: "This year" },
-            ]}
-          />
-        </MoreDetails>
+      {anyStaff && !own && <DateFilter from={range.from} to={range.to} clearHref={`/ledger/${retailerId}`} />}
+
+      {period && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-3xl bg-card p-5 shadow-card ring-1 ring-foreground/6">
+          <Stat label={`${balanceLine(period.openingPaise).label} at start`} value={money(balanceLine(period.openingPaise).amountPaise)} />
+          <Stat label={`${balanceLine(period.closingPaise).label} at end`} value={money(balanceLine(period.closingPaise).amountPaise)} />
+          <Stat label="Goods billed" value={money(period.debitsPaise)} />
+          <Stat label="Paid" value={money(-period.creditsPaise)} />
+        </div>
       )}
 
       {own ? (
@@ -211,7 +202,7 @@ export default async function RetailerLedgerPage({
           </>
         )
       ) : shown.length === 0 ? (
-        <EmptyState title={period === "all" ? "No entries yet" : "Nothing in this period"} />
+        <EmptyState title={dated ? "Nothing in these dates" : "No entries yet"} />
       ) : (
         <ul className="flex flex-col divide-y divide-border/60 rounded-3xl bg-card shadow-card ring-1 ring-foreground/6">
           {shown.map((e) => {

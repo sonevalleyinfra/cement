@@ -80,6 +80,19 @@ export function retailerEntrySide(row: { kind: string; amountPaise: number }): S
   return row.amountPaise > 0 ? "debit" : "credit";
 }
 
+/**
+ * Where a row falls when either end may be open (a shop's ledger "Filter by date"): no `start` = from the
+ * first entry, no `end` = up to now. `start` included, `end` excluded, like the reports.
+ */
+export function byOptionalMoment(range: { start: Date | null; end: Date | null }) {
+  return (at: Date | string): Position => {
+    const t = new Date(at).getTime();
+    if (range.start && t < range.start.getTime()) return "before";
+    if (range.end && t >= range.end.getTime()) return "after";
+    return "in";
+  };
+}
+
 /** Where a row with an exact moment falls (retailer ledger: `createdAt`). */
 export function byMoment(range: Pick<ReportRange, "start" | "end">) {
   return (at: Date | string): Position => {

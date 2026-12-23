@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reportRange } from "./report-range";
-import { buildStatement, byDay, byMoment, retailerEntrySide } from "./statement-rules";
+import { buildStatement, byDay, byMoment, byOptionalMoment, retailerEntrySide } from "./statement-rules";
 
 type Row = { amountPaise: number; at: string };
 const range = reportRange({ from: "2026-10-02", to: "2026-10-05" });
@@ -93,5 +93,40 @@ describe("retailerEntrySide", () => {
     expect(retailerEntrySide({ kind: "adjustment", amountPaise: 500 })).toBe("debit");
     expect(retailerEntrySide({ kind: "adjustment", amountPaise: -500 })).toBe("credit");
     expect(retailerEntrySide({ kind: "opening", amountPaise: -500 })).toBe("credit");
+  });
+});
+
+describe("byOptionalMoment", () => {
+  const start = new Date("2026-11-30T18:30:00Z"); // 1 Dec, 00:00 IST
+  const end = new Date("2026-12-10T18:30:00Z"); // 11 Dec, 00:00 IST
+
+  it("both ends set: before, in (start included), after (end excluded)", () => {
+    const pos = byOptionalMoment({ start, end });
+    expect(pos("2026-11-30T18:29:59Z")).toBe("before");
+    expect(pos(start)).toBe("in");
+    expect(pos("2026-12-10T18:29:59Z")).toBe("in");
+    expect(pos(end)).toBe("after");
+  });
+
+  it("an open end has no limit on that side", () => {
+    expect(byOptionalMoment({ start: null, end })("2020-01-01T00:00:00Z")).toBe("in");
+    expect(byOptionalMoment({ start, end: null })("2030-01-01T00:00:00Z")).toBe("in");
+  });
+
+  it("gives a shop's balance at the start and end of the picked days", () => {
+    type R = { kind: string; amountPaise: number; at: string };
+    const rows: R[] = [
+      { kind: "opening", amountPaise: 10_000_00, at: "2026-11-01T05:00:00Z" },
+      { kind: "order_debit", amountPaise: 35_000_00, at: "2026-12-02T05:00:00Z" },
+      { kind: "receipt_credit", amountPaise: -20_000_00, at: "2026-12-05T05:00:00Z" },
+      { kind: "order_debit", amountPaise: 7_000_00, at: "2026-12-15T05:00:00Z" },
+    ];
+    const pos = byOptionalMoment({ start, end });
+    const s = buildStatement(rows, (r) => pos(r.at), retailerEntrySide);
+    expect(s.openingPaise).toBe(10_000_00);
+    expect(s.debitsPaise).toBe(35_000_00);
+    expect(s.creditsPaise).toBe(-20_000_00);
+    expect(s.closingPaise).toBe(25_000_00);
+    expect(s.entries.map((e) => e.kind)).toEqual(["order_debit", "receipt_credit"]);
   });
 });

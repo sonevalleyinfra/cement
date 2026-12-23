@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import Link from "next/link";
+import { DateFilter } from "@/components/app/date-filter";
 import { EmptyState } from "@/components/app/empty-state";
 import { FilterTabs } from "@/components/app/filter-tabs";
 import { PinnedAction } from "@/components/app/pinned-action";
@@ -13,6 +14,8 @@ import {
   ORDER_PAGE_SIZE,
   ORDER_FILTER_EMPTY,
   ORDER_FILTER_LABELS,
+  orderDateBounds,
+  orderDateKeep,
   orderFilterSpec,
   orderFilterTabs,
   orderFilterValue,
@@ -20,6 +23,7 @@ import {
   parseOrdersListState,
   rateFilterOwnShopsOnly,
 } from "@/lib/order-filter-rules";
+import { isStaff } from "@/lib/permissions";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { getOrderLoads, OrderRows, orderSearchWhere, PlacedNote, selectOrderCards } from "./order-list";
@@ -41,6 +45,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const focused = hasScopeTabs(user.role);
   // The tab is in the address (?show=rate), so Home cards can open the matching list.
   const { show, q } = state;
+  const { start, end } = orderDateBounds(state);
+  const dated = Boolean(state.from || state.to);
   const filter = parseOrderFilter(show, user.role);
   const spec = orderFilterSpec(filter);
   const pages = state.n;
@@ -64,6 +70,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               spec.rate === "missing" ? isNull(orders.ratePaise) : spec.rate === "filled" ? isNotNull(orders.ratePaise) : undefined,
               // "Rate to fill" is the sales person's own shops, the same number Home shows.
               rateFilterOwnShopsOnly(user.role, filter) ? eq(orders.salesRepId, user.id) : undefined,
+              start ? gte(orders.createdAt, start) : undefined,
+              end ? lt(orders.createdAt, end) : undefined,
               ...orderSearchWhere(q),
             ),
           )
@@ -83,17 +91,27 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         back={focused ? "/orders" : "/dashboard"}
         q={q}
         canSearch={showPrice && !focused}
-        keep={show ? { show } : {}}
-        clearHref={buildOrdersHref({ show })}
+        keep={{ ...(show ? { show } : {}), ...orderDateKeep(state) }}
+        clearHref={buildOrdersHref({ show, from: state.from, to: state.to })}
       />
       {placed && <PlacedNote />}
       {!focused && (
         <div className="mb-4">
-          <FilterTabs path="/orders" param="show" value={show} tabs={tabs} label="Show orders" extra={{ q }} />
+          <FilterTabs path="/orders" param="show" value={show} tabs={tabs} label="Show orders" extra={{ q, ...orderDateKeep(state) }} />
+        </div>
+      )}
+      {!focused && isStaff(user.role) && (
+        <div className="mb-4">
+          <DateFilter
+            from={state.from ?? ""}
+            to={state.to ?? ""}
+            keep={{ ...(show ? { show } : {}), ...(q ? { q } : {}) }}
+            clearHref={buildOrdersHref({ show, q })}
+          />
         </div>
       )}
       {rows.length === 0 ? (
-        <EmptyState title={q ? "No match" : ORDER_FILTER_EMPTY[filter]} />
+        <EmptyState title={q ? "No match" : dated ? "No orders in these dates" : ORDER_FILTER_EMPTY[filter]} />
       ) : (
         <OrderRows
           rows={rows}
