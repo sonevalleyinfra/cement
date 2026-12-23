@@ -97,3 +97,33 @@ export function moreGroups(role: string | null | undefined): MoreGroup[] {
     ),
   })).filter((g) => g.rows.length > 0);
 }
+
+/** Screens outside the app (signing in). The back arrow never goes back to them, or past them. */
+const OUTSIDE_APP = ["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password"];
+
+/**
+ * Owner decision (23 Dec 2026): the back arrow goes back to the screen the person actually came
+ * from, one screen at a time, like the phone's own back. Given this tab's history (oldest first)
+ * and where we are now, it returns the entry to go back to: the nearest earlier one on another
+ * screen. Earlier entries on the same screen (a filter tab, a date range) are skipped, so one tap
+ * always leaves the screen. Returns null when there is none inside the app (a link opened fresh,
+ * just signed in): the arrow then goes to the screen's fixed parent (`back`, see backFor).
+ */
+export function previousScreenIndex(urls: readonly (string | null)[], currentIndex: number): number | null {
+  const pathOf = (url: string | null | undefined) => {
+    if (!url) return null;
+    try {
+      return new URL(url).pathname;
+    } catch {
+      return null;
+    }
+  };
+  const here = pathOf(urls[currentIndex]);
+  if (here === null) return null;
+  for (let i = Math.min(currentIndex, urls.length) - 1; i >= 0; i--) {
+    const path = pathOf(urls[i]);
+    if (path === null || OUTSIDE_APP.includes(path)) return null;
+    if (path !== here) return i;
+  }
+  return null;
+}
