@@ -17,6 +17,7 @@
 import { toISTDateKey } from "./datetime";
 import { isOrderStatus, type OrderStatus } from "./order-rules";
 import { isStaff } from "./permissions";
+import { addDays, istStartOf, optionalRange } from "./report-range";
 import { hasAnyRole, hasRole, isAdmin } from "./roles";
 
 export const ORDER_FILTERS = ["rate", "approve", "send", "open", "done", "all"] as const;
@@ -215,7 +216,29 @@ export type OrdersListState = {
   scope?: OrderScope;
   q: string;
   n: number;
+  /** "Filter by date" (staff): first and last day placed, "YYYY-MM-DD" in India. Left out = no limit (the default). */
+  from?: string;
+  to?: string;
 };
+
+/** The picked days from `?from=` / `?to=`: only real days count, a backwards pair is swapped, empty ones are left out. */
+function parseDates(raw: Record<string, unknown>): Pick<OrdersListState, "from" | "to"> {
+  const r = optionalRange({ from: first(raw.from), to: first(raw.to) });
+  return { ...(r.from ? { from: r.from } : {}), ...(r.to ? { to: r.to } : {}) };
+}
+
+/** The picked days as address values, for forms and links that must keep them (search, Mine / All). */
+export function orderDateKeep(state: Pick<OrdersListState, "from" | "to">): Record<string, string> {
+  return { ...(state.from ? { from: state.from } : {}), ...(state.to ? { to: state.to } : {}) };
+}
+
+/** The moments the date filter keeps: placed on or after 00:00 IST of `from`, and before the day after `to`. */
+export function orderDateBounds(state: Pick<OrdersListState, "from" | "to">): { start: Date | null; end: Date | null } {
+  return {
+    start: state.from ? istStartOf(state.from) : null,
+    end: state.to ? istStartOf(addDays(state.to, 1)) : null,
+  };
+}
 
 /**
  * The list's state from address values, each one checked. Used for the list itself and for the way back
@@ -225,16 +248,19 @@ export function parseOrdersListState(raw: Record<string, unknown>, role: string 
   // Search is for staff; a shop's own login sees few orders.
   const q = isStaff(role) ? parseOrderSearch(raw.q) : "";
   const n = parsePages(raw.n);
-  if (!hasScopeTabs(role)) return { show: orderFilterValue(parseOrderFilter(raw.show, role), role), q, n };
+  const dates = isStaff(role) ? parseDates(raw) : {};
+  if (!hasScopeTabs(role)) return { show: orderFilterValue(parseOrderFilter(raw.show, role), role), q, n, ...dates };
   if (first(raw.show) === "rate") return { show: "rate", q: "", n };
-  return { show: "", scope: parseOrderScope(raw.scope, role), q, n };
+  return { show: "", scope: parseOrderScope(raw.scope, role), q, n, ...dates };
 }
 
-function ordersListQuery({ show, scope, q, n }: Partial<OrdersListState>): string {
+function ordersListQuery({ show, scope, q, n, from, to }: Partial<OrdersListState>): string {
   const params = new URLSearchParams();
   if (show) params.set("show", show);
   if (scope === "all") params.set("scope", "all");
   if (q) params.set("q", q);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
   if (n && n > 1) params.set("n", String(n));
   return params.toString();
 }
