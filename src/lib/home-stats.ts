@@ -25,7 +25,7 @@ import { toISTDateKey } from "@/lib/datetime";
 import { getOverdueRows } from "@/lib/overdue";
 import { collectToday, daysOfCover, monthStartIST } from "@/lib/overdue-rules";
 import { getBalances } from "@/lib/stock";
-import { walletBalance } from "@/lib/wallet-rules";
+import { stillHeldPaise, walletBalance } from "@/lib/wallet-rules";
 
 /** Read-only numbers for the home screens. Server-only. */
 
@@ -264,7 +264,8 @@ export async function getMyCash(userId: string) {
     .from(walletMovements)
     .where(eq(walletMovements.collectorId, userId));
   const b = walletBalance(rows);
-  return { heldPaise: b.balancePaise, pendingPaise: b.pendingPaise };
+  // Cash already handed over and waiting for the office is not "to hand over" any more (owner, Dec 2026).
+  return { heldPaise: b.balancePaise, pendingPaise: b.pendingPaise, toHandOverPaise: stillHeldPaise(b) };
 }
 
 /** Orders waiting for logistics (the same ones the dispatch list shows) and the bags on each truck now. */
