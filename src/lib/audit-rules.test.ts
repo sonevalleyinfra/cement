@@ -260,6 +260,12 @@ describe("activitySentence", () => {
     expect(say(row("retailer", "assign_sales_rep", { salesRepId: { before: null, after: "u2" } }, "r1"))).toBe(
       "Ramesh made Suresh the sales person of Sharma Traders",
     );
+    expect(say(row("retailer", "assign_sales_rep", { salesRepId: { before: "u2", after: null } }, "r1"))).toBe(
+      "Ramesh removed Suresh as the sales person of Sharma Traders",
+    );
+    expect(say(row("retailer", "assign_sales_rep", { salesRepId: { before: null, after: null } }, "r1"))).toBe(
+      "Ramesh removed the sales person of Sharma Traders",
+    );
     expect(say(row("godown", "deactivate", {}, "g1"))).toBe("Ramesh switched off godown Main Godown");
     expect(say(row("area", "create", { name: "Patna City" }, "a1"))).toBe("Ramesh added area Patna City");
     expect(say(row("area", "update", {}, "a1"))).toBe("Ramesh edited area Patna City");

@@ -3,9 +3,11 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { RowCard } from "@/components/app/action-tile";
 import { ChipCount, chipClass } from "@/components/app/chip";
 import { ConfirmStep } from "@/components/app/confirm-step";
 import { EmptyState } from "@/components/app/empty-state";
+import { LinkRow } from "@/components/app/link-row";
 import { ListCard } from "@/components/app/list-card";
 import { PageHeader } from "@/components/app/page-header";
 import { PinnedAction } from "@/components/app/pinned-action";
@@ -21,7 +23,7 @@ import { useFormError } from "@/lib/use-form-error";
 import { roleLabel } from "@/lib/words";
 import { createUser, deleteUser, setUserActive, type UserResult, updateUserAccess } from "./actions";
 
-type Row = { id: string; name: string; email: string; phone: string; role: string; active: boolean };
+type Row = { id: string; name: string; email: string; phone: string; role: string; active: boolean; shops: number };
 
 const chip = "rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium";
 
@@ -242,6 +244,11 @@ export function UsersView({
             <Label>Roles</Label>
             <Checks options={ROLES.map((x) => ({ id: x, label: roleLabel(x) }))} value={roles} onChange={setRoles} />
           </div>
+          {editing && (parseRoles(editing.role).includes("sales") || editing.shops > 0) && (
+            <RowCard>
+              <LinkRow href={`/users/${editing.id}/shops`} text="Shops" value={String(editing.shops)} />
+            </RowCard>
+          )}
           {!editing && roles.includes("retailer") && (
             <div className="flex flex-col gap-3 rounded-2xl bg-muted/50 p-3.5 ring-1 ring-foreground/8">
               <p className="text-xs font-medium text-muted-foreground">
