@@ -9,6 +9,7 @@ import { getAllBalances } from "@/lib/ledger";
 import { isAdmin } from "@/lib/roles";
 import { pickPrefillRetailerId } from "@/lib/retailer-rules";
 import { payableShops } from "@/lib/shop-off-rules";
+import { hasScopeTabs } from "@/lib/order-filter-rules";
 import { rolesFor } from "@/lib/permissions";
 import { requireRole } from "@/lib/session";
 import { ReceiptForm } from "./receipt-form";
@@ -22,7 +23,14 @@ export default async function NewReceiptPage({
   // Switched-on shops, plus switched-off shops that still owe (their dues can still be collected).
   const [shops, balances, accounts] = await Promise.all([
     db
-      .select({ id: retailers.id, name: retailers.name, place: retailers.place, active: retailers.active })
+      .select({
+        id: retailers.id,
+        name: retailers.name,
+        place: retailers.place,
+        phone: retailers.phone,
+        active: retailers.active,
+        salesRepId: retailers.salesRepId,
+      })
       .from(retailers)
       .orderBy(asc(retailers.name)),
     getAllBalances(),
@@ -34,7 +42,8 @@ export default async function NewReceiptPage({
       .orderBy(asc(bankAccounts.name)),
   ]);
   const list = payableShops(shops, new Map(balances.map((b) => [b.retailerId, b.balancePaise]))).map(
-    ({ id, name, place, active }) => ({ id, name, place, active }),
+    // The sales person's id stays on the server: the form only needs to know whether the shop is this person's.
+    ({ id, name, place, phone, active, salesRepId }) => ({ id, name, place, phone, active, mine: salesRepId === session.user.id }),
   );
   if (list.length === 0) {
     return (
@@ -50,6 +59,7 @@ export default async function NewReceiptPage({
       initialRetailerId={pickPrefillRetailerId((await searchParams).retailer, list)}
       accounts={accounts.map((a) => ({ id: a.id, label: bankAccountLabel(a) }))}
       admin={isAdmin(session.user.role)}
+      groupMine={hasScopeTabs(session.user.role)}
       today={toISTDateKey(new Date())}
     />
   );

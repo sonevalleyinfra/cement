@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { chipClass } from "@/components/app/chip";
 import { FormHint } from "@/components/app/form-hint";
+import { GroupCaption } from "@/components/app/group-caption";
 import { PageHeader } from "@/components/app/page-header";
 import { PinnedAction } from "@/components/app/pinned-action";
 import { ReasonPicker } from "@/components/app/reason-picker";
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { firstMissing } from "@/lib/form-rules";
 import { formatDate, formatDayMonth } from "@/lib/datetime";
 import { formatINR, parseRupeesToPaise } from "@/lib/money";
-import { retailerMeta } from "@/lib/retailer-rules";
+import { groupPickerRetailers, retailerMeta } from "@/lib/retailer-rules";
 import { useFormError } from "@/lib/use-form-error";
 import { useSubmit } from "@/lib/use-submit";
 import {
@@ -39,7 +40,7 @@ import {
 import { daysBetween, isDateKey, istStartOf } from "@/lib/report-range";
 import { loadDues, saveReceipt } from "../actions";
 
-type RetailerRow = { id: string; name: string; place: string; active: boolean };
+type RetailerRow = { id: string; name: string; place: string; phone?: string | null; active: boolean; mine?: boolean };
 type AccountRow = { id: string; label: string };
 
 function compressImage(file: File): Promise<string> {
@@ -83,6 +84,7 @@ export function ReceiptForm({
   accounts,
   admin,
   today,
+  groupMine = false,
 }: {
   retailers: RetailerRow[];
   /** From `?retailer=`, already checked against `retailers` on the server. */
@@ -93,6 +95,8 @@ export function ReceiptForm({
   admin: boolean;
   /** Today in India, "YYYY-MM-DD" (from the server). */
   today: string;
+  /** A sales person's picker: "My shops", then "Other shops" (same as New order). */
+  groupMine?: boolean;
 }) {
   const router = useRouter();
   const [retailer, setRetailer] = useState<RetailerRow | null>(retailers.find((r) => r.id === initialRetailerId) ?? null);
@@ -223,6 +227,19 @@ export function ReceiptForm({
   }
 
   const matches = retailers.filter((r) => `${r.name} ${r.place}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const groups = groupMine ? groupPickerRetailers(retailers, search) : null;
+  const shopRow = (r: RetailerRow) => (
+    <li key={r.id}>
+      <button
+        type="button"
+        onClick={() => pickRetailer(r)}
+        className="min-h-12 w-full rounded-xl bg-card p-3 text-left text-base font-medium shadow-card ring-1 ring-foreground/6"
+      >
+        {r.name}
+        {retailerMeta(r) && <span className="text-muted-foreground"> · {retailerMeta(r)}</span>}
+      </button>
+    </li>
+  );
   const linkClass = "min-h-12 self-start text-sm font-semibold text-primary underline underline-offset-4";
 
   return (
@@ -253,21 +270,27 @@ export function ReceiptForm({
       </div>
       <Sheet open={pickOpen} onOpenChange={setPickOpen} title="Shop">
         <Input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3" />
-        <ul className="flex flex-col gap-2">
-          {matches.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                onClick={() => pickRetailer(r)}
-                className="min-h-12 w-full rounded-xl bg-card p-3 text-left text-base font-medium shadow-card ring-1 ring-foreground/6"
-              >
-                {r.name}
-                {retailerMeta(r) && <span className="text-muted-foreground"> · {retailerMeta(r)}</span>}
-              </button>
-            </li>
-          ))}
-          {matches.length === 0 && <li className="py-6 text-center text-muted-foreground">No match</li>}
-        </ul>
+        {groups ? (
+          <div className="flex flex-col gap-6">
+            {[
+              { label: "My shops", rows: groups.mine },
+              { label: "Other shops", rows: groups.other },
+            ]
+              .filter((g) => g.rows.length > 0)
+              .map((g) => (
+                <section key={g.label} className="flex flex-col gap-2">
+                  <GroupCaption as="h3" label={g.label} />
+                  <ul className="flex flex-col gap-2">{g.rows.map(shopRow)}</ul>
+                </section>
+              ))}
+            {groups.mine.length + groups.other.length === 0 && <p className="py-6 text-center text-muted-foreground">No match</p>}
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {matches.map(shopRow)}
+            {matches.length === 0 && <li className="py-6 text-center text-muted-foreground">No match</li>}
+          </ul>
+        )}
       </Sheet>
 
       <section className="flex flex-col gap-2">
