@@ -70,7 +70,7 @@ export async function SimpleSalesHome({ userId }: { userId: string }) {
             title={s.pendingRate === 1 ? "1 order needs a rate" : `${num(s.pendingRate)} orders need a rate`}
           />
         )}
-        {cash.heldPaise > 0 && <TodoRow href="/wallet" icon={Wallet} color="green" title="Cash to hand over" value={money(cash.heldPaise)} />}
+        {cash.toHandOverPaise > 0 && <TodoRow href="/wallet" icon={Wallet} color="green" title="Cash to hand over" value={money(cash.toHandOverPaise)} />}
       </RowCard>
 
       {/* Who to collect from: most overdue first. Tap the shop to take a payment, the phone to call. */}
@@ -145,7 +145,7 @@ export async function SimpleLogisticsHome({ userId }: { userId: string }) {
             title={s.trucks.length === 1 ? "1 truck is loaded" : `${num(s.trucks.length)} trucks are loaded`}
           />
         )}
-        {cash.heldPaise > 0 && <TodoRow href="/wallet" icon={Wallet} color="green" title="Cash to hand over" value={money(cash.heldPaise)} />}
+        {cash.toHandOverPaise > 0 && <TodoRow href="/wallet" icon={Wallet} color="green" title="Cash to hand over" value={money(cash.toHandOverPaise)} />}
       </Waiting>
     </div>
   );

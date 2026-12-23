@@ -197,6 +197,12 @@ describe("cash from staff screen", () => {
   it("cash still held leaves out what is already being handed over", () => {
     expect(stillHeldPaise({ balancePaise: 9_000_00, pendingPaise: 0 })).toBe(9_000_00);
     expect(stillHeldPaise({ balancePaise: 5_000_00, pendingPaise: 5_000_00 })).toBe(0);
+    // Home "Cash to hand over": ₹50,000 collected, all handed over, office has not tapped Received yet.
+    const b = walletBalance([
+      { kind: "collected", amountPaise: 50_000_00 },
+      { id: "h1", kind: "handover_request", amountPaise: 50_000_00 },
+    ]);
+    expect(stillHeldPaise(b)).toBe(0);
     expect(stillHeldPaise({ balancePaise: 1_000_00, pendingPaise: 2_000_00 })).toBe(0);
   });
   it("adds up cash to receive and cash still with staff", () => {
