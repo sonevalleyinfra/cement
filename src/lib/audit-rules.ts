@@ -413,11 +413,15 @@ export function activitySentence(row: ActivityRow, names: ReadonlyMap<string, st
         case "credit_change":
           return say(`changed the credit terms of ${self || "a shop"}${reason}`);
         case "assign_sales_rep": {
-          const rep = d.salesRepId && typeof d.salesRepId === "object" ? (d.salesRepId as Record<string, unknown>).after : null;
+          const change = d.salesRepId && typeof d.salesRepId === "object" ? (d.salesRepId as Record<string, unknown>) : {};
+          const rep = change.after;
+          const old = typeof change.before === "string" ? names.get(change.before) : undefined;
           return say(
             rep
               ? `made ${name(rep, "someone")} the sales person of ${self || "a shop"}`
-              : `removed the sales person of ${self || "a shop"}`,
+              : old
+                ? `removed ${old} as the sales person of ${self || "a shop"}`
+                : `removed the sales person of ${self || "a shop"}`,
           );
         }
         case "activate":
